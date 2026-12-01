@@ -386,6 +386,7 @@ func (o *Orchestrator) attempt(ctx context.Context, paymentID, gw, op, outcome s
 func (o *Orchestrator) Inquire(ctx context.Context, paymentID string) error {
 	var merchantID, gw, gref, currency, status, acct string
 	var amount int64
+	var expiresAt *time.Time
 	if err := o.db.QueryRow(ctx, `SELECT merchant_id::text FROM payments WHERE id = $1`, paymentID).Scan(&merchantID); errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	} else if err != nil {
@@ -396,10 +397,10 @@ func (o *Orchestrator) Inquire(ctx context.Context, paymentID string) error {
 		return err
 	}
 	err = o.db.QueryRow(ctx, `
-		SELECT p.merchant_id::text, p.gateway, COALESCE(p.gateway_reference,''), p.currency, p.status, p.amount, COALESCE(a.gateway_ref,'')
+		SELECT p.merchant_id::text, p.gateway, COALESCE(p.gateway_reference,''), p.currency, p.status, p.amount, COALESCE(a.gateway_ref,''), p.expires_at
 		FROM payments p LEFT JOIN merchant_gateway_accounts a
 		  ON a.merchant_id = p.merchant_id AND a.gateway = p.gateway AND a.environment = $2
-		WHERE p.id = $1`, paymentID, env).Scan(&merchantID, &gw, &gref, &currency, &status, &amount, &acct)
+		WHERE p.id = $1`, paymentID, env).Scan(&merchantID, &gw, &gref, &currency, &status, &amount, &acct, &expiresAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -422,10 +423,14 @@ func (o *Orchestrator) Inquire(ctx context.Context, paymentID string) error {
 		return ErrNotFound // a gateway that needs the merchant's account, and the account is gone
 	}
 
+	var expiresTime time.Time
+	if expiresAt != nil {
+		expiresTime = *expiresAt
+	}
 	gctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	start := time.Now()
-	res, gerr := ad.GetPayment(gctx, gateway.QueryRequest{Reference: paymentID, GatewayReference: gref, AccountRef: acct})
+	res, gerr := ad.GetPayment(gctx, gateway.QueryRequest{Reference: paymentID, GatewayReference: gref, AccountRef: acct, ExpiresAt: expiresTime})
 	lat := time.Since(start)
 	if gerr != nil {
 		var ge gateway.Error
@@ -461,7 +466,7 @@ func (o *Orchestrator) Inquire(ctx context.Context, paymentID string) error {
 	observability.ObserveGateway(gw, "inquiry", "ok", lat)
 	o.attempt(ctx, paymentID, gw, "inquiry", "ok", 0, res.ResponseCode, res.RawStatus, int(lat.Milliseconds()))
 	_, err = o.svc.Transition(ctx, TransitionInput{PaymentID: paymentID, To: Status(to), Source: SourceInquiry,
-		RawGatewayStatus: res.RawStatus, Reason: "inquiry"})
+		RawGatewayStatus: res.RawStatus, GatewayReference: res.GatewayReference, Reason: "inquiry"})
 	return err
 }
 

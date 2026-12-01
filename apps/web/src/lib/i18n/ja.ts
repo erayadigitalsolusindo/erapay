@@ -161,6 +161,7 @@ export const ja: Record<Key, string> = {
 	'trx.qrMissing': 'QRコードを表示できません。',
 	'trx.f.amount': '金額',
 	'trx.f.method': '支払方法',
+	'trx.f.gwref': '取引ID',
 	'trx.f.created': '作成日時',
 	'trx.f.final': '完了日時',
 	'trx.f.mdr': 'MDR',
