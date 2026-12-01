@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -61,6 +62,37 @@ func (s *Service) gatewaysFor(env string) (Gateways, bool) {
 	return nil, false
 }
 
+// adapter finds a gateway for an account: the server's own adapters first, then, for a sandbox account on a
+// production server, the sandbox ones (a gateway with sandbox-only credentials exists only there).
+func (s *Service) adapter(code, env string) (gateway.Adapter, bool) {
+	if ad, ok := s.gws.Get(code); ok {
+		return ad, true
+	}
+	if env == "sandbox" && s.env == "production" && s.sbx != nil {
+		return s.sbx.Get(code)
+	}
+	return nil, false
+}
+
+// codes lists every gateway an account can be set up for: the server's own plus the sandbox-only ones.
+func (s *Service) codes() []string {
+	out := s.gws.Codes()
+	if s.env != "production" || s.sbx == nil {
+		return out
+	}
+	have := map[string]bool{}
+	for _, c := range out {
+		have[c] = true
+	}
+	for _, c := range s.sbx.Codes() {
+		if !have[c] {
+			out = append(out, c)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 func NewService(db *pgxpool.Pool, gws Gateways, env string) *Service {
 	return &Service{db: db, gws: gws, env: env}
 }
@@ -98,9 +130,9 @@ func (s *Service) List(ctx context.Context, merchantID string) (Overview, error)
 		return Overview{}, err
 	}
 	defer rows.Close()
-	ov := Overview{ServerEnvironment: s.env, Gateways: s.gws.Codes(), PlatformGateways: []string{}, Accounts: []Account{}}
+	ov := Overview{ServerEnvironment: s.env, Gateways: s.codes(), PlatformGateways: []string{}, Accounts: []Account{}}
 	for _, c := range ov.Gateways {
-		if ad, ok := s.gws.Get(c); ok && ad.Capabilities().PlatformAccount {
+		if ad, ok := s.adapter(c, "sandbox"); ok && ad.Capabilities().PlatformAccount {
 			ov.PlatformGateways = append(ov.PlatformGateways, c)
 		}
 	}
@@ -136,7 +168,7 @@ func (s *Service) Upsert(ctx context.Context, in UpsertInput) (Account, error) {
 	if n := utf8.RuneCountInString(in.Note); n < 3 || n > 500 {
 		return Account{}, invalid("note must be 3-500 characters")
 	}
-	ad, ok := s.gws.Get(in.Gateway)
+	ad, ok := s.adapter(in.Gateway, in.Environment)
 	if !ok {
 		return Account{}, invalid("unknown gateway")
 	}

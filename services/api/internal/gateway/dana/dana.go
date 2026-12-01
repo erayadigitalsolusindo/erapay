@@ -382,10 +382,9 @@ func (a *Adapter) CreatePayment(ctx context.Context, r gateway.CreateRequest) (g
 	}
 	payload := map[string]any{
 		"merchantId": a.cfg.MerchantID, "storeId": a.cfg.StoreID, "partnerReferenceNo": ref,
-		"amount":         money{fmtMoney(r.Amount), "IDR"},
-		"validityPeriod": timestamp(r.ExpiresAt),
-		// The payer is anonymous to us; envInfo only carries the mandatory platform/terminal markers.
-		"additionalInfo": map[string]any{"envInfo": map[string]string{"sourcePlatform": "IPG", "orderTerminalType": "SYSTEM", "terminalType": "SYSTEM"}},
+		"amount": money{fmtMoney(r.Amount), "IDR"},
+		// The payer is anonymous to us; additionalInfo only carries the mandatory terminal markers.
+		"additionalInfo": map[string]any{"terminalSource": "MER", "envInfo": map[string]string{"terminalType": "SYSTEM", "orderTerminalType": "APP"}},
 	}
 	if a.cfg.Mode == ModeGapura {
 		return a.createGapura(ctx, r, ref)

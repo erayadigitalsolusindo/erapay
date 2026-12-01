@@ -146,7 +146,8 @@ func TestCreateSignsAndSendsDocumentedRequest(t *testing.T) {
 		amt := got["amount"].(map[string]any)
 		ref, _ := shortRef(payID)
 		if got["merchantId"] != "M1" || got["storeId"] != "S1" || got["partnerReferenceNo"] != ref ||
-			amt["value"] != "10000.00" || amt["currency"] != "IDR" || got["validityPeriod"] != "2026-11-20T14:30:00+07:00" {
+			amt["value"] != "10000.00" || amt["currency"] != "IDR" || got["validityPeriod"] != nil ||
+			string(body) != `{"additionalInfo":{"envInfo":{"orderTerminalType":"APP","terminalType":"SYSTEM"},"terminalSource":"MER"},"amount":{"value":"10000.00","currency":"IDR"},"merchantId":"M1","partnerReferenceNo":"`+ref+`","storeId":"S1"}` {
 			t.Errorf("body = %s", body)
 		}
 		reply(w, 200, `{"responseCode":"2004700","responseMessage":"Successful","referenceNo":"D-1","qrContent":"000201"}`)
