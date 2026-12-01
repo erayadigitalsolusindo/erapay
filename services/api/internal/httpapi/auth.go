@@ -144,6 +144,10 @@ func (d Deps) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "internal error", true)
 		return
 	}
+	if p == nil || p.MerchantID == "" { // platform accounts sign in at the panel only
+		d.rejectPlatformLogin(w, r, p)
+		return
+	}
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookie, Value: token, Path: "/", HttpOnly: true,
 		Secure: d.SecureCookies, SameSite: http.SameSiteStrictMode, MaxAge: int(d.Auth.SessionTTL().Seconds()),
@@ -235,6 +239,10 @@ func (d Deps) mfaVerify(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		d.Log.Error("mfa.verify", "err", err)
 		writeError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "internal error", true)
+		return
+	}
+	if p == nil || p.MerchantID == "" {
+		d.rejectPlatformLogin(w, r, p)
 		return
 	}
 	http.SetCookie(w, &http.Cookie{

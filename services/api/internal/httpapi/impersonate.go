@@ -77,7 +77,7 @@ func (d Deps) platformImpersonate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusNotFound, "NOT_FOUND", "merchant not found", false)
 		return
 	case errors.Is(err, auth.ErrNotPlatformAdmin):
-		writeError(w, r, http.StatusForbidden, "FORBIDDEN", "platform admin (DEWA) required", false)
+		writeError(w, r, http.StatusForbidden, "FORBIDDEN", "permission merchant:impersonate required", false)
 		return
 	case err != nil:
 		// Malformed uuid surfaces here too; treat as bad input rather than a 500.

@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -15,10 +16,10 @@ import (
 	"github.com/erayadigitalsolusindo/erapay/services/api/internal/auth"
 )
 
-// Panel platform khusus DEWA (aciraba-style: /platform). DEWA = Platform Admin EraPay:
+// Panel platform untuk semua staf EraPay tanpa merchant (DEWA, super_admin, finance, ops; aciraba-style: /platform):
 // cookie & jalur auth terpisah (erapay_platform_session, Path=/platform) supaya sesi
 // panel tidak bertukar dengan dashboard merchant/staf. RAIN popularity:
-// - Rute /v1/platform/* hanya bisa dipakai akun ber-permission rbac:manage (DEWA), tanpa merchant.
+// - Rute /v1/platform/* hanya untuk akun tanpa merchant; staf non-DEWA read-only (lihat platformStaffReadOnly).
 // - Bootstrap pertama via ERAPAY_PLATFORM_SETUP_TOKEN (lihat prd/platform-panel.md).
 const (
 	platformCookie     = "erapay_platform_session"
@@ -33,8 +34,7 @@ func platformTokenFrom(r *http.Request) string {
 }
 
 // requirePlatformAdmin authenticates the platform session and stores the
-// Principal. Only a DEWA (rbac:manage, no merchant) passes; merchant sessions and
-// other platform staff (super_admin/finance/ops) are rejected here.
+// Principal. Any platform account (no merchant) passes; merchant sessions are rejected here.
 func (d Deps) requirePlatformAdmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, err := d.Auth.Authenticate(r.Context(), platformTokenFrom(r))
@@ -47,8 +47,8 @@ func (d Deps) requirePlatformAdmin(next http.Handler) http.Handler {
 			writeError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "internal error", true)
 			return
 		}
-		if p.MerchantID != "" || !p.Has("rbac:manage") {
-			writeError(w, r, http.StatusForbidden, "FORBIDDEN", "platform admin (DEWA) required", false)
+		if p.MerchantID != "" {
+			writeError(w, r, http.StatusForbidden, "FORBIDDEN", "platform staff session required", false)
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(contextWithPrincipal(r, p)))
@@ -63,16 +63,16 @@ func (d Deps) setPlatformSession(w http.ResponseWriter, token string) {
 	})
 }
 
-// rejectPlatformLogin undoes the just-created session when the account is not a DEWA,
-// then returns 401 (same answer for a non-dewa platform user or a merchant account).
+// rejectPlatformLogin undoes the just-created session when the account is not platform staff,
+// then returns 401 (same answer as bad credentials).
 func (d Deps) rejectPlatformLogin(w http.ResponseWriter, r *http.Request, p *auth.Principal) {
 	// Only the fresh session is revoked (p.SessionID); an existing dashboard session stays.
 	_ = d.Auth.Logout(r.Context(), p, requestIDOf(r))
 	writeError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "invalid credentials", false)
 }
 
-// platformLogin is the panel-specific entry point. Only DEWA accounts can use the
-// panel; everyone else gets the same "invalid credentials" answer (no account/role
+// platformLogin is the panel-specific entry point. Only platform accounts (no merchant) can use the
+// panel; merchant accounts get the same "invalid credentials" answer (no account/role
 // enumeration), and any session created in the process is revoked immediately.
 func (d Deps) platformLogin(w http.ResponseWriter, r *http.Request) {
 	var body struct {
@@ -127,7 +127,7 @@ func (d Deps) platformLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "internal error", true)
 		return
 	}
-	if p == nil || p.MerchantID != "" || !p.Has("rbac:manage") {
+	if p == nil || p.MerchantID != "" {
 		d.rejectPlatformLogin(w, r, p)
 		return
 	}
@@ -172,12 +172,28 @@ func (d Deps) platformMFAVerify(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "internal error", true)
 		return
 	}
-	if p == nil || p.MerchantID != "" || !p.Has("rbac:manage") {
+	if p == nil || p.MerchantID != "" {
 		d.rejectPlatformLogin(w, r, p)
 		return
 	}
 	d.setPlatformSession(w, token)
 	writeJSON(w, http.StatusOK, meResponse(p))
+}
+
+// platformStaffReadOnly lets non-DEWA staff (super_admin/finance/ops) read the panel but not change anything:
+// every write needs rbac:manage, except signing out and managing their own MFA.
+func platformStaffReadOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		own := strings.HasSuffix(r.URL.Path, "/auth/logout") || strings.Contains(r.URL.Path, "/auth/mfa/") ||
+			strings.HasSuffix(r.URL.Path, "/impersonate") // checked by merchant:impersonate in StartImpersonation
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !own {
+			if p := PrincipalFrom(r.Context()); p == nil || !p.Has("rbac:manage") {
+				writeError(w, r, http.StatusForbidden, "FORBIDDEN", "permission denied", false)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (d Deps) platformMe(w http.ResponseWriter, r *http.Request) {
@@ -265,7 +281,7 @@ func (d Deps) mountPlatform(r chi.Router) {
 		r.Post("/auth/login", d.platformLogin)
 		r.Post("/auth/mfa/verify", d.platformMFAVerify)
 		r.Group(func(r chi.Router) {
-			r.Use(d.requirePlatformAdmin)
+			r.Use(d.requirePlatformAdmin, platformStaffReadOnly)
 			r.Get("/auth/me", d.platformMe)
 			r.Post("/auth/logout", d.platformLogout)
 			// Impersonasi tenant + jejak audit (lihat impersonate.go).

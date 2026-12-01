@@ -159,21 +159,25 @@ func TestPlatformPortalAndSeparation(t *testing.T) {
 		t.Fatalf("panel without platform cookie: %d", r.StatusCode)
 	}
 
-	// A platform user who is NOT DEWA (super_admin) cannot log into the panel:
-	// same 401 as a stranger, so the API does not leak who is DEWA.
+	// Non-DEWA platform staff (super_admin) can sign in to the panel but only read: writes need rbac:manage.
 	svc := auth.NewService(w.db, auth.DefaultConfig())
 	sid, err := svc.CreateUser(t.Context(), "super@erapay.test", itPW)
 	if err != nil {
 		t.Fatal(err)
 	}
 	testdb.AddPlatformRole(t, w.db, sid, "super_admin")
-	rej := w.do(t, &http.Client{}, "POST", "/v1/platform/auth/login",
+	ok := w.do(t, &http.Client{}, "POST", "/v1/platform/auth/login",
 		`{"email":"super@erapay.test","password":"`+itPW+`"}`, nil)
-	if rej.StatusCode != 401 {
-		t.Fatalf("non-dewa platform user accepted: %d", rej.StatusCode)
+	tok = readCookie(ok, platformCookie)
+	if ok.StatusCode != 200 || tok == "" {
+		t.Fatalf("platform staff rejected: %d", ok.StatusCode)
 	}
-	if readCookie(rej, platformCookie) != "" {
-		t.Fatal("non-dewa got a platform cookie")
+	ck := map[string]string{"Cookie": platformCookie + "=" + tok}
+	if r := w.do(t, &http.Client{}, "GET", "/v1/platform/merchants", "", ck); r.StatusCode != 200 {
+		t.Fatalf("staff read: %d", r.StatusCode)
+	}
+	if r := w.do(t, &http.Client{}, "POST", "/v1/platform/impersonate", `{}`, ck); r.StatusCode != 403 {
+		t.Fatalf("staff write: %d", r.StatusCode)
 	}
 }
 
