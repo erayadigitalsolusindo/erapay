@@ -43,7 +43,7 @@ type StartImpersonationInput struct {
 // and any earlier impersonation session of the same DEWA is closed first so only one
 // tenant can be operated at a time.
 func (s *Service) StartImpersonation(ctx context.Context, dewa *Principal, in StartImpersonationInput) (string, *Principal, error) {
-	if dewa == nil || dewa.MerchantID != "" || dewa.ImpersonatorID != "" || !dewa.Has("rbac:manage") {
+	if dewa == nil || dewa.MerchantID != "" || dewa.ImpersonatorID != "" || !dewa.Has("merchant:impersonate") {
 		return "", nil, ErrNotPlatformAdmin
 	}
 	// DEWA yang juga anggota tenant ini: sesi tenant biasa (bukan impersonasi), tanpa alasan.

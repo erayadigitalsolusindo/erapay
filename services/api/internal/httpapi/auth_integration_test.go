@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -105,6 +106,15 @@ func (w *world) client(t *testing.T, email string) *http.Client {
 	t.Helper()
 	jar, _ := cookiejar.New(nil)
 	c := &http.Client{Jar: jar}
+	if strings.HasSuffix(email, "@erapay.test") { // platform accounts cannot use the tenant login endpoint
+		token, _, err := w.svc.Login(t.Context(), auth.LoginInput{Email: email, Password: itPW})
+		if err != nil {
+			t.Fatalf("login %s: %v", email, err)
+		}
+		u, _ := url.Parse(w.srv.URL)
+		jar.SetCookies(u, []*http.Cookie{{Name: sessionCookie, Value: token, Path: "/"}})
+		return c
+	}
 	resp := w.do(t, c, "POST", "/v1/auth/login", `{"email":"`+email+`","password":"`+itPW+`"}`, nil)
 	if resp.StatusCode != 200 {
 		t.Fatalf("login %s: %d", email, resp.StatusCode)
@@ -280,5 +290,16 @@ func TestLoginRateLimitHTTP(t *testing.T) {
 	}
 	if r := w.do(t, c, "POST", "/v1/auth/login", `{"email":"owner@a.test","password":"`+itPW+`"}`, nil); r.StatusCode != 429 {
 		t.Fatalf("lockout bypassed: %d", r.StatusCode)
+	}
+}
+
+func TestPlatformAccountCannotUseTenantLogin(t *testing.T) {
+	w := setup(t)
+	r := w.do(t, &http.Client{}, "POST", "/v1/auth/login", `{"email":"root@erapay.test","password":"`+itPW+`"}`, nil)
+	if r.StatusCode != 401 {
+		t.Fatalf("platform account on tenant login: %d", r.StatusCode)
+	}
+	if len(r.Cookies()) != 0 {
+		t.Fatal("tenant login must not set a session cookie for a platform account")
 	}
 }
