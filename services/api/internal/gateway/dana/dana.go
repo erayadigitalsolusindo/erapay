@@ -266,10 +266,11 @@ type money struct {
 }
 
 type envelope struct {
-	ResponseCode    string `json:"responseCode"`
-	ResponseMessage string `json:"responseMessage"`
-	ReferenceNo     string `json:"referenceNo"`
-	AdditionalInfo  struct {
+	ResponseCode        string `json:"responseCode"`
+	ResponseMessage     string `json:"responseMessage"`
+	ReferenceNo         string `json:"referenceNo"`
+	OriginalReferenceNo string `json:"originalReferenceNo"` // DANA's transaction id in an inquiry answer
+	AdditionalInfo      struct {
 		DebugMessage string `json:"debugMessage"`
 		PaymentCode  string `json:"paymentCode"`
 	} `json:"additionalInfo"`
@@ -412,7 +413,16 @@ func (a *Adapter) GetPayment(ctx context.Context, r gateway.QueryRequest) (gatew
 	payload := map[string]string{"originalPartnerReferenceNo": ref, "serviceCode": svc, "merchantId": a.cfg.MerchantID}
 	env, status, err := a.do(ctx, path, payload, rcQueryOK)
 	if env.ResponseCode == rcQueryNotFound {
-		return gateway.QueryResult{RawStatus: rawNotFound, Amount: -1, ResponseCode: env.ResponseCode}, nil
+		raw := rawNotFound
+		if a.cfg.Mode != ModeGapura {
+			// Generate QRIS: DANA sandbox knows the order only once the QR is scanned or paid, so "not found" on an unpaid QR
+			// is pending until the payment's own expires_at, then expired (05). Gapura creates a real order, so there it stays failed.
+			raw = "01"
+			if !r.ExpiresAt.IsZero() && !a.cfg.Now().Before(r.ExpiresAt) {
+				raw = "05"
+			}
+		}
+		return gateway.QueryResult{RawStatus: raw, Amount: -1, ResponseCode: env.ResponseCode}, nil
 	}
 	if err != nil {
 		return gateway.QueryResult{}, err
@@ -420,7 +430,7 @@ func (a *Adapter) GetPayment(ctx context.Context, r gateway.QueryRequest) (gatew
 	if env.LatestTransactionStatus == "" {
 		return gateway.QueryResult{}, &gateway.Error{Kind: gateway.Ambiguous, HTTPStatus: status, Message: "status response without status"}
 	}
-	res := gateway.QueryResult{RawStatus: env.LatestTransactionStatus, Amount: -1, ResponseCode: env.ResponseCode}
+	res := gateway.QueryResult{RawStatus: env.LatestTransactionStatus, Amount: -1, ResponseCode: env.ResponseCode, GatewayReference: env.OriginalReferenceNo}
 	if m := env.TransAmount; m != nil {
 		res.Currency = m.Currency
 		if v, ok := parseMoney(m.Value); ok {

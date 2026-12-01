@@ -78,7 +78,8 @@
 	<section class="card min-w-72 p-6">
 		<dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-xs">
 			<dt class="muted">{t('trx.f.amount')}</dt><dd class="font-bold">{formatIDR(p.amount)}</dd>
-			<dt class="muted">{t('trx.f.method')}</dt><dd class="font-bold">{p.payment_method} · {p.gateway}</dd>
+			<dt class="muted">{t('trx.f.method')}</dt><dd class="font-bold">{p.payment_method}</dd>
+			{#if p.gateway_reference}<dt class="muted">{t('trx.f.gwref')}</dt><dd class="break-all font-mono font-bold">{p.gateway_reference}</dd>{/if}
 			<dt class="muted">{t('trx.f.created')}</dt><dd class="font-bold">{fmt(p.created_at)}</dd>
 			<dt class="muted">{t('trx.f.final')}</dt><dd class="font-bold">{fmt(p.final_at)}</dd>
 			<dt class="muted">{t('trx.f.mdr')}</dt><dd class="font-bold">{formatIDR(p.fee.mdr_fee)}</dd>

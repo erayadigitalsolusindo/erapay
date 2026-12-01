@@ -39,7 +39,7 @@ type Payment struct {
 	RefundedAmount    int64      `json:"refunded_amount"`   // refunds already returned to the customer; separate from status
 	RefundingAmount   int64      `json:"refunding_amount"`  // refunds requested or approved, not yet returned
 	Gateway           string     `json:"gateway"`
-	GatewayReference  string     `json:"-"`
+	GatewayReference  string     `json:"gateway_reference,omitempty"`
 	QRPayload         string     `json:"-"`
 	QRCode            *QRCode    `json:"qr_code,omitempty"`
 	PayAmount         int64      `json:"pay_amount,omitempty"`   // QRISGate: what the customer actually pays = amount + unique code (the QR asks for exactly this)
@@ -249,7 +249,7 @@ type TransitionInput struct {
 	Source           Source
 	Reason           string
 	RawGatewayStatus string // gateway's own status string, stored apart from the normalized one
-	GatewayReference string // set once; later values are ignored
+	GatewayReference string // set once; later values are ignored, except that the gateway's own id replaces our payment id (what some gateways get as the fallback reference)
 	DedupKey         string // e.g. webhook event id: the same report is applied once
 	QRPayload        string // provider_defined; stored when first provided
 }
@@ -336,7 +336,7 @@ func (s *Service) Transition(ctx context.Context, in TransitionInput) (Result, e
 	if err := tx.QueryRow(ctx, `
 		UPDATE payments SET status = $2,
 		    gateway_raw_status = COALESCE(NULLIF($3,''), gateway_raw_status),
-		    gateway_reference = COALESCE(gateway_reference, NULLIF($4,'')),
+		    gateway_reference = CASE WHEN NULLIF($4,'') IS NOT NULL AND (gateway_reference IS NULL OR gateway_reference = id::text) THEN $4 ELSE gateway_reference END,
 		    qr_payload = COALESCE(qr_payload, NULLIF($6,'')),
 		    next_inquiry_at = CASE WHEN $2 IN ('pending','unknown') THEN now() + interval '60 seconds' ELSE NULL END,
 		    final_at = CASE WHEN $5 THEN now() ELSE final_at END,

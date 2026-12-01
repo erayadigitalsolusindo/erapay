@@ -16,6 +16,7 @@ export type Payment = {
 	payment_method: string;
 	status: PaymentStatus;
 	gateway: string;
+	gateway_reference?: string;
 	qr_code?: { type: string; value: string };
 	qr_image_url?: string;
 	fee: { bearer: string; mdr_fee: number; platform_fee: number; merchant_net: number };

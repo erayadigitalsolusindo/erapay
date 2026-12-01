@@ -80,14 +80,16 @@ type QueryRequest struct {
 	Reference        string
 	GatewayReference string
 	AccountRef       string
+	ExpiresAt        time.Time // the payment's own expiry; zero when it has none
 }
 
 type QueryResult struct {
-	RawStatus    string
-	Amount       int64 // -1 when the gateway did not return a usable amount
-	Currency     string
-	PaidAt       *time.Time
-	ResponseCode string
+	RawStatus        string
+	GatewayReference string // the gateway's own transaction id when the inquiry returns one; empty otherwise
+	Amount           int64  // -1 when the gateway did not return a usable amount
+	Currency         string
+	PaidAt           *time.Time
+	ResponseCode     string
 }
 
 type CancelRequest struct {

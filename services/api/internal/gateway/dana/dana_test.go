@@ -233,7 +233,7 @@ func TestGetPayment(t *testing.T) {
 		{"paid", `{"responseCode":"2005500","latestTransactionStatus":"00","transAmount":{"value":"10000.00","currency":"IDR"},"paidTime":"2026-11-20T14:05:00+07:00"}`, "00", 200, 10000, ""},
 		{"initiated", `{"responseCode":"2005500","latestTransactionStatus":"01"}`, "01", 200, -1, ""},
 		{"closed", `{"responseCode":"2005500","latestTransactionStatus":"05"}`, "05", 200, -1, ""},
-		{"not found code", `{"responseCode":"4045501"}`, "07", 404, -1, ""},
+		{"not found code (unpaid QR stays pending)", `{"responseCode":"4045501"}`, "01", 404, -1, ""},
 		{"success without status", `{"responseCode":"2005500"}`, "", 200, 0, "ambiguous"},
 		{"server error", `{"responseCode":"5005501"}`, "", 500, 0, "ambiguous"},
 		{"bad signature", `{"responseCode":"4015500"}`, "", 401, 0, "rejected"},
@@ -662,5 +662,29 @@ func TestGapuraHostedCheckout(t *testing.T) {
 	core := newAdapter(t, func(http.ResponseWriter, *http.Request) {})
 	if core.Capabilities().Hosted {
 		t.Error("core mode must not advertise hosted")
+	}
+}
+
+// Gapura creates a real order, so there "not found" still means DANA does not know it: failed (07).
+func TestGetPaymentNotFoundGapuraStaysFailed(t *testing.T) {
+	a := gapuraAdapter(t, func(w http.ResponseWriter, r *http.Request) { reply(w, 404, `{"responseCode":"4045501"}`) })
+	res, err := a.GetPayment(context.Background(), gateway.QueryRequest{Reference: payID})
+	if err != nil || res.RawStatus != "07" {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+}
+
+// Generate QRIS: "not found" is pending while the QR can still be paid and expired (05) once its own expiry has passed.
+func TestGetPaymentNotFoundCoreFollowsExpiry(t *testing.T) {
+	a := newAdapter(t, func(w http.ResponseWriter, r *http.Request) { reply(w, 404, `{"responseCode":"4045501"}`) })
+	for _, c := range []struct {
+		name    string
+		expires time.Time
+		want    string
+	}{{"still payable", now.Add(time.Minute), "01"}, {"expired", now.Add(-time.Second), "05"}, {"no expiry known", time.Time{}, "01"}} {
+		res, err := a.GetPayment(context.Background(), gateway.QueryRequest{Reference: payID, ExpiresAt: c.expires})
+		if err != nil || res.RawStatus != c.want {
+			t.Errorf("%s: res=%+v err=%v", c.name, res, err)
+		}
 	}
 }
