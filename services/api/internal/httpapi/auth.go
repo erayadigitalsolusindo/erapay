@@ -626,6 +626,7 @@ func (d Deps) mountV1(r chi.Router) {
 						r.Get("/webhook-endpoints", d.listWebhookEndpoints)
 						r.Post("/webhook-endpoints/{id}/rotate-secret", d.rotateWebhookSecret)
 						r.Post("/webhook-endpoints/{id}/disable", d.disableWebhookEndpoint)
+						r.Post("/webhook-endpoints/{id}/test", d.testWebhookEndpoint)
 						r.Get("/webhook-deliveries", d.listWebhookDeliveries)
 						r.Post("/webhook-deliveries/{id}/redeliver", d.redeliverWebhook)
 					})

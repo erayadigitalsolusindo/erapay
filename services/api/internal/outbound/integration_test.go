@@ -122,6 +122,45 @@ func TestDeliverySignedAndSucceeds(t *testing.T) {
 	}
 }
 
+func TestEndpointSelfTest(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	var status atomic.Int32
+	status.Store(204)
+	var evType string
+	var sigOK atomic.Bool
+	var secret string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var env struct{ Type string }
+		_ = json.Unmarshal(body, &env)
+		evType = env.Type
+		sigOK.Store(Verify(secret, r.Header.Get(SignatureHeader), body, time.Now(), time.Minute) == nil)
+		w.WriteHeader(int(status.Load()))
+	}))
+	defer srv.Close()
+	ep, err := e.svc.CreateEndpoint(ctx, e.a, srv.URL, Actor{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret = ep.Secret
+
+	res, err := e.svc.TestEndpoint(ctx, e.a, ep.ID)
+	if err != nil || !res.OK || res.HTTPStatus != 204 || evType != "webhook.test" || !sigOK.Load() {
+		t.Fatalf("ok case: %+v err=%v type=%q sig=%v", res, err, evType, sigOK.Load())
+	}
+	status.Store(401)
+	if res, _ = e.svc.TestEndpoint(ctx, e.a, ep.ID); res.OK || res.HTTPStatus != 401 || res.Error != "http_401" {
+		t.Fatalf("401 case: %+v", res)
+	}
+	if _, err := e.svc.TestEndpoint(ctx, e.b, ep.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("other merchant: %v", err)
+	}
+	if e.one(t, `SELECT count(*) FROM webhook_events`) != 0 || e.one(t, `SELECT count(*) FROM webhook_deliveries`) != 0 {
+		t.Fatal("self-test must not record events or deliveries")
+	}
+}
+
 func TestSecretIsEncryptedAtRest(t *testing.T) {
 	e := setup(t)
 	srv := httptest.NewServer(http.NotFoundHandler())

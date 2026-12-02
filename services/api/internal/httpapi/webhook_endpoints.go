@@ -94,6 +94,20 @@ func (d Deps) disableWebhookEndpoint(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (d Deps) testWebhookEndpoint(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if !validUUID(id) {
+		writeError(w, r, http.StatusNotFound, "NOT_FOUND", "not found", false)
+		return
+	}
+	res, err := d.Outbound.TestEndpoint(r.Context(), PrincipalFrom(r.Context()).MerchantID, id)
+	if !d.outboundErr(w, r, err) {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, res)
+}
+
 func (d Deps) listWebhookDeliveries(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	f := outbound.DeliveryFilter{EndpointID: q.Get("endpoint_id"), Status: q.Get("status")}

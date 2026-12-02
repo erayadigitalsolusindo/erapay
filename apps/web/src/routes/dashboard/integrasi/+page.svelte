@@ -239,6 +239,15 @@ v1 = HMAC_SHA256(secret, "<t>." + raw_body)`;
 		</div>
 	</div>
 
+	{#if form?.hookTest}
+		{@const r = form.hookTest}
+		<p class="mb-4 text-xs font-semibold {r.ok ? 'text-emerald-700' : 'text-red-700'}" role="status">
+			{#if r.ok}{t('wh.test.ok', { status: String(r.http_status), ms: String(r.latency_ms) })}
+			{:else if r.http_status === 401 || r.http_status === 403}{t('wh.test.badSig', { status: String(r.http_status) })}
+			{:else}{t('wh.test.fail', { reason: r.error ?? '' })}{/if}
+		</p>
+	{/if}
+
 	<div class="card mb-5 overflow-hidden">
 		<div class="p-5"><h2 class="font-mono text-sm font-bold">{t('wh.endpoints')}</h2></div>
 		{#if data.endpoints === null}
@@ -259,7 +268,8 @@ v1 = HMAC_SHA256(secret, "<t>." + raw_body)`;
 								<td>
 									{#if e.status === 'active'}
 										<div class="flex gap-2">
-											<form method="POST" action="?/hookRotate" use:enhance={withConfirm({ variant: 'warning', title: 'Rotasi secret', successMessage: 'Secret berhasil dirotasi.', confirmText: 'Ya, rotasi', message: t('wh.rotateConfirm') })}>
+											<form method="POST" action="?/hookTest" use:enhance><input type="hidden" name="id" value={e.id} /><button type="submit" class="btn btn-light">{t('wh.test')}</button></form>
+												<form method="POST" action="?/hookRotate" use:enhance={withConfirm({ variant: 'warning', title: 'Rotasi secret', successMessage: 'Secret berhasil dirotasi.', confirmText: 'Ya, rotasi', message: t('wh.rotateConfirm') })}>
 												<input type="hidden" name="id" value={e.id} />
 												<button type="submit" class="btn btn-light">{t('wh.rotate')}</button>
 											</form>

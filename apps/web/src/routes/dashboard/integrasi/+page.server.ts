@@ -153,6 +153,13 @@ export const actions: Actions = {
 		const r = await call<Endpoint>(fetch, token, 'POST', `/v1/webhook-endpoints/${encodeURIComponent(id)}/rotate-secret`);
 		return r.ok ? { createdHook: r.value } : fail(400, { message: r.message });
 	},
+	// Tes webhook: kirim satu event uji bertanda tangan ke endpoint ini dan tampilkan jawaban penerima (tidak ada data yang berubah).
+	hookTest: async ({ request, cookies, fetch, locals }) => {
+		const token = session(locals, cookies, HOOK);
+		const id = str(await request.formData(), 'id');
+		const r = await call<{ ok: boolean; http_status: number; latency_ms: number; error?: string }>(fetch, token, 'POST', `/v1/webhook-endpoints/${encodeURIComponent(id)}/test`, {});
+		return r.ok ? { hookTest: { id, ...r.value } } : fail(400, { message: r.message });
+	},
 	hookDisable: async ({ request, cookies, fetch, locals }) => {
 		const token = session(locals, cookies, HOOK);
 		const id = str(await request.formData(), 'id');
