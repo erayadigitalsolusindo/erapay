@@ -145,3 +145,45 @@ File CSV harian, delimiter `;`, nama `MERCHANT_SETTLEMENT_<MID>_<UNIT>_<UNITNAME
 4. Perilaku create ulang dengan referensi sama, dan status `02`.
 5. Pengiriman dan format settlement QRIS, model fee.
 6. Jalankan skrip UAT resmi DANA (`dana-id/uat-script`) dengan kredensial sandbox.
+
+## UAT: Skenario Functional Test QRIS MPM
+
+Sumber: `Skenario Functional Test - QRIS MPM (New).xlsx` (template SNAP BI, diterima Seira 2 Des 2026; tidak disimpan di repo, isinya ditulis ulang di sini). Satu sheet `QRIS MPM`, 22 baris (18.1 s.d. 18.22). Kolom yang harus diisi per baris: `URL Request`, `Request`, `Response`, `Result`, `Signature (use JPG/PNG format)`, `Notes`. Header: "Nama Penyedia Layanan" (= DANA) dan "Nama Layanan API: API QR MPM". Arti kolom `Signature` (tangkapan layar X-SIGNATURE atau tanda tangan penguji): **BELUM JELAS**.
+
+Kode `xx` di baris "Any Service" = kode service SNAP: Generate `47`, Query `55`, Notify `56`, Cancel `57`, Refund `58`. Contoh: 18.2 untuk Generate = `4014700`.
+
+| No | Service | Skenario | Diharapkan | Untuk EraPay | Status / cara memicu |
+|---|---|---|---|---|---|
+| 18.1 | Any | Access Token Invalid | `401xx01` | **BELUM JELAS** | Jalur asymmetric tanpa access token, jadi tidak bisa dipicu. Tanyakan DANA: diisi N/A atau wajib B2B token. |
+| 18.2 | Any | Unauthorized Signature | `401xx00` | Ya | Kirim Generate dengan `X-SIGNATURE` dirusak. Adapter selalu menandatangani benar, perlu runner UAT. |
+| 18.3 | Any | Missing Mandatory Field | `400xx02` | Ya | Generate tanpa `storeId`. Perlu runner. |
+| 18.4 | Any | Invalid Field Format | `400xx01` | Ya | Mis. `amount.value` `"10000"` tanpa desimal atau `partnerReferenceNo` > 25. Perlu runner. |
+| 18.5 | Any | Same X-EXTERNAL-ID | `409xx00` Conflict | Ya | Dua request di hari yang sama dengan `X-EXTERNAL-ID` sama. Adapter selalu acak, perlu runner. |
+| 18.6 | Generate QR | Show QR Code | `2004700` | Ya | Sudah: `CreatePayment` (mode core), dicoba di sandbox (commit `7a52c0f`). |
+| 18.7 | Generate QR | Invalid Merchant | `4044708` | Ya | `merchantId` salah. Adapter memetakan ke Rejected. Perlu runner atau kredensial salah sementara. |
+| 18.8, 18.9 | Decode QR (48) | Parsing / Parsing Error | `2004800` / `4004800` | Usul N/A | Sisi issuer (aplikasi pembayar). EraPay acquirer MPM. Konfirmasi ke DANA. |
+| 18.10, 18.11 | Payment Redirect (49) | Success / Exceed Limit | `2004900` / `4034902` | Usul N/A | Sama, sisi issuer. |
+| 18.12 | Apply OTT (10) | Get Auth Code | `2001000` | Usul N/A | Sama, sisi issuer. |
+| 18.13, 18.14 | Payment Host to Host (50) | Success / Exceed Limit | `2005000` / `4035002` | Usul N/A | Sama, sisi issuer. Bukan Gapura Create Order (itu SNAP 54). |
+| 18.15 | Query Payment | Pending Transaction | `2005500` | Ya | `GetPayment` sudah. **Masalah**: sandbox menjawab `4045501` untuk QR yang belum dipindai (commit `afe7033`), jadi `2005500` + status `01` mungkin baru muncul setelah QR dipindai tapi belum dibayar. **BELUM JELAS**. |
+| 18.16 | Query Payment | Transaction Not Found | `4045501` | Ya | Query `partnerReferenceNo` valid yang tidak pernah dibuat. `GetPayment` sudah menangani. |
+| 18.17 | Payment Notify | Notify Success | kita balas `2005600` | Ya | Sudah: `VerifyWebhook` + `AckBody`. Butuh pembayaran sandbox nyata; cara membayar QR di sandbox (simulator/aplikasi DANA sandbox): **BELUM JELAS**. |
+| 18.18 | Payment Notify | Notify Failed | kita balas `2005600` | Ya | Sudah: status `05` diverifikasi, diterapkan sebagai expired, dibalas `2005600`. Butuh QR sandbox yang kedaluwarsa. |
+| 18.19 | Cancel Payment | Cancel Success | `2005700` | Ya | **Belum ada**: `CancelPayment` mengembalikan `ErrNotSupported`, path `/v1.0/debit/cancel.htm` belum ditulis. |
+| 18.20 | Cancel Payment | Cancel In Progress | `2025700` | Ya | Belum ada. Cara memicu di sandbox: **BELUM JELAS**. |
+| 18.21 | Refund Payment | Refund Success | `2005800` | Ya | **Belum ada** refund di adapter (`/v1.0/debit/refund.htm`). |
+| 18.22 | Refund Payment | Refund In Progress | tertulis `2027800` | Ya | Kemungkinan salah ketik untuk `2025800` (docs DANA, service 58). Belum ada; cara memicu **BELUM JELAS**. |
+
+**Celah di sisi endpoint Finish Notify kita**, bila DANA juga menguji baris "Any Service" terhadap callback EraPay (**BELUM JELAS** apakah diuji):
+- Signature salah dijawab HTTP 400 dengan body umum EraPay (`httpapi/webhooks.go`), bukan `4015600` "Unauthorized. Signature".
+- Body terverifikasi tapi field wajib hilang/format salah dijawab 200 + `2005600` ("authentic but unusable"), bukan `4005602`/`4005601`.
+- `X-EXTERNAL-ID` ganda tidak dicek (dedup per referensi + status), dijawab `2005600`, bukan `4095600`.
+
+### Rencana session berikutnya (urut)
+
+1. Baca skrip UAT resmi `https://github.com/dana-id/uat-script`: mungkin sudah menjalankan skenario negatif di atas dan menghasilkan bukti. Jangan tulis runner sendiri sebelum ini dicek.
+2. Bila perlu runner: tes Go di paket `dana` dengan build tag (mis. `//go:build danauat`), kredensial sandbox dari env (bukan repo), memakai `stringToSign`/`sign` internal untuk sengaja merusak signature, menghapus field, dan mengulang `X-EXTERNAL-ID`. Keluaran: URL, request, response per nomor skenario untuk ditempel ke kolom E–H (tanpa private key; `X-SIGNATURE` boleh karena sekali pakai).
+3. Cancel dan Refund di adapter (SNAP 57 dan 58) sesuai bagian "Cancel dan Refund" di atas. Tetap tidak diiklankan di `Capabilities` sampai lolos sandbox. Refund adalah perubahan finansial: wajib uji idempotency (`partnerRefundNo`) dan concurrency (AGENTS.md).
+4. Tanyakan DANA: 18.1 (access token), 18.8–18.14 (N/A?), cara memicu 18.15/18.20/18.22 dan membayar QR di sandbox, arti kolom `Signature`, dan apakah callback kita diuji dengan kasus negatif.
+5. Bila callback diuji negatif: balasan SNAP khusus DANA untuk signature salah/field salah/`X-EXTERNAL-ID` ganda, lewat adapter (seperti `WebhookAck`), tanpa mengubah perilaku gateway lain.
+6. Isi xlsx dengan hasil sandbox.
