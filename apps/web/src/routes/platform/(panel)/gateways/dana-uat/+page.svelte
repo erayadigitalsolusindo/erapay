@@ -11,7 +11,8 @@
 	// Bukti dipotong rapi (tanpa scroll) sampai dibuka penuh, supaya bisa di-screenshot utuh.
 	let full = $state<Record<string, boolean>>({});
 
-	const order = (no: string) => (no === 'QR' ? 99 : Number(no.split('.')[1] ?? 0));
+	// Baris sheet 18.x dulu, lalu kasus negatif ASPI (TC-*), QR terakhir.
+	const order = (no: string) => (no === 'QR' ? 99 : no.startsWith('TC-') ? 50 + Number(no.slice(3, 5)) / 100 : Number(no.split('.')[1] ?? 0));
 	const rows = $derived(Object.values(results).sort((a, b) => order(a.no) - order(b.no)));
 	const mandatory = $derived(rows.filter((s) => !s.optional && s.no !== 'QR'));
 	const passed = $derived(mandatory.filter((s) => s.ok).length);
@@ -39,7 +40,19 @@
 	const STEPS = [
 		{ action: 'pending', label: 'Cek pending (18.15)', hint: 'Pindai QR di aplikasi DANA sandbox, JANGAN bayar, lalu klik.' },
 		{ action: 'paid', label: 'Cek lunas (18.17)', hint: 'Bayar QR, lalu klik.' },
-		{ action: 'refund', label: 'Refund (18.21, 18.22)', hint: 'Setelah lunas. Refund penuh Rp1.000.' }
+		{ action: 'refund', label: 'Refund (18.21, 18.22, TC-58-N)', hint: 'Setelah lunas. Refund berlebih (ditolak), lalu refund penuh Rp1.000.' }
+	];
+
+	// 1 positif + 1 negatif per API QR MPM ASPI (docs/integrations/dana-uat-qris-mpm-testcases.md). null = tidak dijalankan dari sini.
+	const API: { sc: string; name: string; pos: string | null; neg: string | null; note?: string }[] = [
+		{ sc: '47', name: 'Generate QR MPM', pos: '18.6', neg: '18.7' },
+		{ sc: '48', name: 'Decode QR MPM', pos: null, neg: null, note: 'N/A, sisi issuer' },
+		{ sc: '49', name: 'Payment Redirect (Apply OTT)', pos: null, neg: null, note: 'N/A, sisi issuer' },
+		{ sc: '50', name: 'Payment Host to Host', pos: null, neg: null, note: 'N/A, sisi issuer' },
+		{ sc: '51', name: 'Query Payment', pos: '18.15', neg: '18.16' },
+		{ sc: '52', name: 'Payment Notification', pos: '18.17', neg: null, note: 'Negatif: signature salah di callback EraPay, dikirim DANA' },
+		{ sc: '77', name: 'Cancel Payment', pos: '18.19', neg: 'TC-57-N' },
+		{ sc: '78', name: 'Refund Payment', pos: '18.21', neg: 'TC-58-N' }
 	];
 </script>
 
@@ -50,7 +63,7 @@
 		<div class="pointer-events-none absolute -right-16 -top-20 size-56 rounded-full bg-emas/25 blur-3xl"></div>
 		<p class="relative text-[10px] font-bold uppercase tracking-[.25em] text-white/60"><a href="/platform/gateways" class="hover:text-white">DEWA · Gateway</a> · Sandbox</p>
 		<h1 class="relative mt-0.5 flex items-center gap-2 font-display text-2xl font-extrabold"><GatewayLogo code="dana" label="DANA" class="h-7 rounded bg-white px-1" /> Uji UAT QRIS MPM</h1>
-		<p class="relative mt-1 max-w-3xl text-xs leading-relaxed text-white/75">
+		<p class="relative mt-1 text-xs leading-relaxed text-white/75">
 			Menjalankan "Skenario Functional Test - QRIS MPM" ke sandbox DANA dengan kredensial sandbox tersimpan (jalur core). Baris abu-abu di sheet ditandai "tidak wajib". Tidak ada uang nyata.
 		</p>
 	</header>
@@ -60,7 +73,7 @@
 			<span class="grid size-7 place-items-center rounded-full bg-merah text-xs font-extrabold text-white">1</span>
 			<div class="min-w-0 flex-1">
 				<h2 class="text-sm font-extrabold">Skenario otomatis</h2>
-				<p class="muted text-[11px]">18.2–18.7, 18.16, 18.19, 18.20: signature rusak, field kosong, format salah, generate, merchant salah, query, cancel.</p>
+				<p class="muted text-[11px]">18.2–18.7, 18.16, 18.19, 18.20, TC-57-N: signature rusak, field kosong, format salah, generate, merchant salah, query, cancel.</p>
 			</div>
 			<form method="POST" action="?/run" use:enhance={run('auto')}>
 				<input type="hidden" name="action" value="auto" />
@@ -114,13 +127,46 @@
 		{#if error}<p class="rounded-xl bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-800" role="alert">{error}</p>{/if}
 	</section>
 
+	<section class="card overflow-hidden" aria-labelledby="uat-api">
+		<div class="px-4 pt-4 sm:px-5">
+			<h2 id="uat-api" class="text-sm font-extrabold">Test case per API ASPI</h2>
+			<p class="muted text-[11px]">1 positif dan 1 negatif per API QR MPM (Aplikasi Pengujian ASPI), untuk Tim IT DANA. Terisi dari hasil di bawah.</p>
+		</div>
+		<div class="mt-3 overflow-x-auto">
+			<table class="w-full text-left text-xs">
+				<thead class="bg-gading text-[10px] uppercase tracking-wider text-ink/50">
+					<tr><th class="px-4 py-2 sm:px-5">API</th><th class="px-3 py-2">Positif</th><th class="px-3 py-2">Negatif</th></tr>
+				</thead>
+				<tbody class="divide-y divide-ink/10">
+					{#each API as a (a.sc)}
+						<tr>
+							<td class="px-4 py-2 sm:px-5"><b class="font-mono text-[11px] text-ink/50">{a.sc}</b> {a.name}{#if a.note}<span class="muted block text-[10px]">{a.note}</span>{/if}</td>
+							{#each [a.pos, a.neg] as no, i (i)}
+								<td class="whitespace-nowrap px-3 py-2">
+									{#if !no}
+										<span class="muted">—</span>
+									{:else if results[no]}
+										<a href="#uat-{no}" class="font-semibold hover:underline {results[no].ok ? 'text-emerald-700' : 'text-red-700'}">{results[no].ok ? '✓ Lulus' : '✕ Tidak sesuai'}</a>
+										<span class="muted font-mono text-[10px]">{no} · {results[no].got || '—'}</span>
+									{:else}
+										<span class="muted">Belum dijalankan <span class="font-mono text-[10px]">{no}</span></span>
+									{/if}
+								</td>
+							{/each}
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	</section>
+
 	{#if rows.length}
 		<section class="space-y-2" aria-labelledby="uat-res">
 			<h2 id="uat-res" class="flex items-center gap-2 px-1 text-[11px] font-bold uppercase tracking-[.2em] text-ink/50">
 				Hasil <span class="pill bg-ink/10 normal-case tracking-normal text-ink/70">wajib lulus {passed} / {mandatory.length}</span>
 			</h2>
 			{#each rows as s (s.no)}
-				<details class="card overflow-hidden {s.optional ? 'opacity-70' : ''}">
+				<details id="uat-{s.no}" class="card scroll-mt-4 overflow-hidden {s.optional ? 'opacity-70' : ''}">
 					<summary class="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 transition hover:bg-ink/[.03] [&::-webkit-details-marker]:hidden">
 						<span class="grid size-5 shrink-0 place-items-center rounded-full text-[10px] font-extrabold text-white {s.ok ? 'bg-emerald-500' : 'bg-red-500'}">{s.ok ? '✓' : '✕'}</span>
 						<b class="w-12 font-mono text-xs">{s.no}</b>
