@@ -184,12 +184,26 @@ Kode `xx` di baris "Any Service" = kode service SNAP: Generate `47`, Query `55`,
 - 18.17/18.18 (Finish Notify) butuh callback yang bisa dijangkau DANA dan `dana_public_key` terisi. Lokal tidak bisa dijangkau tanpa tunnel. Di mode `core` URL notify yang berlaku adalah yang didaftarkan di dasbor DANA sandbox, dan nilainya **BELUM DICEK**.
 - Kredensial sandbox di panel produksi (v3, 21 Nov) memakai jalur `gapura` dengan Callback URL `/webhooks/dana`. Menurut Seira konfigurasi itu sudah dicoba dan berhasil. Tidak diubah. Jalur gapura memakai Create Order (SNAP 54), jadi tidak dipakai untuk sheet QR MPM (47) ini.
 
+### Skrip UAT resmi `dana-id/uat-script` (dibaca 2 Des 2026, commit terakhir 1 Sep 2026)
+
+**Tidak mencakup QRIS Acquirer MPM** (Generate QRIS, SNAP 47). Modulnya hanya `payment_gateway` (Gapura: Create Order 54, Query, Cancel, Refund, Consult Pay), `widget`, dan `disbursement`. Progres dipantau di Merchant Portal → Mandatory API Testing. Mandatory Payment Gateway = 5 Create Order (Redirect, InvalidFieldFormat, InconsistentRequest, InvalidMandatoryField, Unauthorized) + 3 Finish Notify (Success, InternalServerError, Expired). Jadi untuk jalur `core`, sheet xlsx ini dikerjakan manual (runner sendiri). Skrip ini hanya berguna sebagai contoh cara memicu, dan berlaku langsung bila suatu saat jalur `gapura` yang diajukan.
+
+Cara memicu yang dipakai skrip (endpoint Gapura). Untuk QRIS core **belum terbukti** sama, coba dulu:
+- **Unauthorized** (18.2): kirim `X-SIGNATURE` tidak valid → `4015400 "Unauthorized. Invalid Signature"` (Query: `4015500`).
+- **Missing Mandatory Field** (18.3): header `X-TIMESTAMP` kosong → `4005402 "Invalid Mandatory Field X-TIMESTAMP"`. Lebih mudah dari menghapus field body.
+- **Invalid Field Format** (18.4): `amount.value` tanpa desimal (`"1500"`) → `4005401`.
+- **Cancel In Progress** (18.20): `originalPartnerReferenceNo = "2025700"` (nilai ajaib) → `2025700`.
+- **Refund In Progress** (18.22): `refundAmount 225800.00` → `2025800`. Ini memastikan `2027800` di sheet salah ketik.
+- **Query pending** (18.15): skrip memakai order yang baru dibuat → `2005500` + `01`. Di Generate QRIS core, sandbox menjawab `4045501`, jadi tetap **BELUM JELAS**.
+- **Finish Notify**: skrip membuat order dengan URL NOTIFICATION milik DANA (n8n), nominal ajaib `11011.00` (sukses) dan `11012.00` (internal server error), dan untuk expired `validUpTo` = sekarang + 2m15s. Pembayarannya disimulasikan lewat Sandbox Tools: `POST https://dashboard-sandbox.dana.id/merchant-portal-app/api/sandbox-tools/execute` dengan `{"urlEndpoint":"/v1.0/transfer-va/payment.htm","requestBody":{"virtualAccountNo":...}}`. Simulasi bayar **QRIS** lewat Sandbox Tools: **BELUM JELAS** (cek menu Sandbox Tools di dasbor).
+- Tidak ada contoh untuk `X-EXTERNAL-ID` ganda (18.5) maupun Access Token Invalid (18.1).
+
 ### Rencana session berikutnya (urut)
 
 0. Uji dari lokal (`.env`, DB lokal, kredensial sandbox `core`). Untuk 18.17/18.18: isi `dana_public_key` lokal dan tentukan cara DANA menjangkau callback (tunnel, atau jalankan di server produksi dengan jalur `core`).
-1. Baca skrip UAT resmi `https://github.com/dana-id/uat-script`: mungkin sudah menjalankan skenario negatif di atas dan menghasilkan bukti. Jangan tulis runner sendiri sebelum ini dicek.
-2. Bila perlu runner: tes Go di paket `dana` dengan build tag (mis. `//go:build danauat`), kredensial sandbox dari env (bukan repo), memakai `stringToSign`/`sign` internal untuk sengaja merusak signature, menghapus field, dan mengulang `X-EXTERNAL-ID`. Keluaran: URL, request, response per nomor skenario untuk ditempel ke kolom E–H (tanpa private key; `X-SIGNATURE` boleh karena sekali pakai).
-3. Cancel dan Refund di adapter (SNAP 57 dan 58) sesuai bagian "Cancel dan Refund" di atas. Tetap tidak diiklankan di `Capabilities` sampai lolos sandbox. Refund adalah perubahan finansial: wajib uji idempotency (`partnerRefundNo`) dan concurrency (AGENTS.md).
-4. Tanyakan DANA: 18.1 (access token), 18.8–18.14 (N/A?), cara memicu 18.15/18.20/18.22 dan membayar QR di sandbox, arti kolom `Signature`, dan apakah callback kita diuji dengan kasus negatif.
+1. ~~Baca `dana-id/uat-script`~~ (selesai, lihat di atas: tidak ada modul QRIS core, runner sendiri diperlukan).
+2. Runner: tes Go di paket `dana` dengan build tag (mis. `//go:build danauat`), kredensial sandbox dari env (bukan repo), memakai `stringToSign`/`sign` internal untuk merusak signature, mengosongkan `X-TIMESTAMP`, mengirim amount tanpa desimal, dan mengulang `X-EXTERNAL-ID`. Keluaran: URL, request, response per nomor skenario untuk ditempel ke kolom E–H (tanpa private key; `X-SIGNATURE` boleh karena sekali pakai).
+3. Cancel dan Refund di adapter (SNAP 57 dan 58) sesuai bagian "Cancel dan Refund" di atas, lalu coba pemicu `2025700`/`225800.00`. Tetap tidak diiklankan di `Capabilities` sampai lolos sandbox. Refund adalah perubahan finansial: wajib uji idempotency (`partnerRefundNo`) dan concurrency (AGENTS.md).
+4. Tanyakan DANA: 18.1 (access token), 18.8–18.14 (N/A?), 18.15 (query pending untuk QR core), cara bayar QRIS di sandbox, arti kolom `Signature`, apakah callback kita diuji dengan kasus negatif, dan apakah QRIS core punya daftar Mandatory API Testing di portal.
 5. Bila callback diuji negatif: balasan SNAP khusus DANA untuk signature salah/field salah/`X-EXTERNAL-ID` ganda, lewat adapter (seperti `WebhookAck`), tanpa mengubah perilaku gateway lain.
 6. Isi xlsx dengan hasil sandbox.
