@@ -88,6 +88,12 @@ func (a *Adapter) RunUAT(ctx context.Context, action, ref string) ([]gateway.UAT
 
 		env = u.call(ctx, pathCancel, map[string]any{"originalPartnerReferenceNo": "2025700", "merchantId": mid, "reason": "UAT cancel"}, nil)
 		u.add("18.20", "Cancel In Progress (ref 2025700)", true, "2025700", env.ResponseCode)
+
+		// Not a sheet row: the negative case per ASPI API handed to DANA (docs/integrations/dana-uat-qris-mpm-testcases.md).
+		// Observed 2 Dec 2026: the sandbox answers 2005700 for a reference that never existed.
+		_, r = newRef()
+		env = u.call(ctx, pathCancel, map[string]any{"originalPartnerReferenceNo": r, "merchantId": mid, "reason": "UAT cancel"}, nil)
+		u.add("TC-57-N", "Cancel transaksi yang tidak ada", true, "4045701", env.ResponseCode)
 	case "qr":
 		_, r := newRef()
 		env := u.call(ctx, pathGenerate, cp.generatePayload(r, uatAmount), nil)
@@ -111,6 +117,10 @@ func (a *Adapter) RunUAT(ctx context.Context, action, ref string) ([]gateway.UAT
 		// In-progress first: the full refund afterwards would leave nothing to refund.
 		env := refund("225800.00")
 		u.add("18.22", "Refund In Progress (nominal 225800.00)", true, "2025800", env.ResponseCode)
+		// Before the full refund, so a rejection can only be the excess amount. DANA answers 4035802 (observed 2 Dec 2026),
+		// not ASPI's 4045813 Invalid Amount.
+		env = refund(fmtMoney(2 * uatAmount))
+		u.add("TC-58-N", "Refund melebihi nominal transaksi", true, "4035802", env.ResponseCode)
 		env = refund(fmtMoney(uatAmount))
 		u.add("18.21", "Refund Success (penuh)", false, "2005800", env.ResponseCode)
 	default:

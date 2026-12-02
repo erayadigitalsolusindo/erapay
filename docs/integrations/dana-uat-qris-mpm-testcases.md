@@ -16,8 +16,8 @@ Peran EraPay: **acquirer-side aggregator** (merchant menampilkan QR, pembeli mem
 | 4 | Payment Host to Host | (sisi issuer) | 50 | N/A (usul) | N/A (usul) |
 | 5 | Query Payment | `POST /rest/v1.1/debit/status` | 51 / 55 | LULUS | LULUS |
 | 6 | Payment Notification | `POST /v1.0/debit/notify` (DANA → EraPay) | 52 / 56 | Menunggu bukti callback | Siap, belum dipicu DANA |
-| 7 | Cancel Payment | `POST /v1.0/debit/cancel.htm` | 77 / 57 | LULUS | Belum dijalankan |
-| 8 | Refund Payment | `POST /v1.0/debit/refund.htm` | 78 / 58 | LULUS | Belum dijalankan |
+| 7 | Cancel Payment | `POST /v1.0/debit/cancel.htm` | 77 / 57 | LULUS | **Tidak sesuai** (sandbox menjawab sukses) |
+| 8 | Refund Payment | `POST /v1.0/debit/refund.htm` | 78 / 58 | LULUS | LULUS (kode DANA `4035802`) |
 
 Format `responseCode` = HTTP (3) + kode service (2) + case (2). Kode di bawah memakai kode service DANA.
 
@@ -192,7 +192,13 @@ Varian Cancel In Progress (sheet 18.20): `originalPartnerReferenceNo` = `2025700
 Request sama, `originalPartnerReferenceNo` tidak pernah dibuat.
 
 Diharapkan: HTTP 404, `4045701` "Transaction Not Found".
-Hasil: **belum dijalankan**.
+Hasil (2 Des 2026, 15.41 WIB): **tidak sesuai**. Sandbox menjawab HTTP 200:
+
+```json
+{"originalPartnerReferenceNo":"3yub40929ryzeithftmy3qnj7","cancelTime":"2026-12-02T15:41:50+07:00","responseCode":"2005700","responseMessage":"Successful"}
+```
+
+Referensi `3yub40929ryzeithftmy3qnj7` tidak pernah dibuat. Pertanyaan untuk DANA: apakah sandbox memang selalu menjawab sukses untuk cancel, dan bagaimana perilaku di produksi?
 
 ---
 
@@ -221,8 +227,14 @@ Varian Refund In Progress (sheet 18.22): `refundAmount` `225800.00` → `2025800
 
 Request sama, `refundAmount` `2000.00` (lebih besar dari nominal Rp1.000).
 
-Diharapkan: HTTP 404, `4045813` "Invalid Amount". Tidak ada dana yang dikembalikan.
-Hasil: **belum dijalankan**.
+Diharapkan (standar ASPI): HTTP 404, `4045813` "Invalid Amount". Tidak ada dana yang dikembalikan.
+Hasil (2 Des 2026, 15.43 WIB, transaksi Rp1.000 yang sudah dibayar): **LULUS** secara perilaku, refund ditolak. Kode dari DANA berbeda dari tabel ASPI:
+
+```json
+{"originalPartnerReferenceNo":"32eqy2l8fpfmeqpg7y6mca6z1","partnerRefundNo":"3abnx8rfud9xdypz8u6a1z9er","refundAmount":{"value":"2000.00","currency":"IDR"},"responseCode":"4035802","responseMessage":"Exceeds Transaction Amount Limit"}
+```
+
+HTTP 403. Refund penuh Rp1.000 sesudahnya tetap berhasil (`2005800`).
 
 ---
 
@@ -245,3 +257,5 @@ Dijalankan terhadap Generate (47):
 3. 18.7: pemicu Invalid Merchant yang benar (`storeId` atau `merchantId`)?
 4. Payment Notification: URL callback mana yang terdaftar untuk sandbox QRIS core, dan apakah callback merchant diuji dengan kasus negatif?
 5. 18.22: apakah kode yang benar `2025800`?
+6. TC-57-N: cancel untuk referensi yang tidak pernah ada dijawab `2005700`. Apakah ini perilaku sandbox saja?
+7. TC-58-N: refund melebihi nominal dijawab `4035802`, bukan `4045813` (ASPI). Apakah `4035802` kode resmi DANA untuk kasus ini?

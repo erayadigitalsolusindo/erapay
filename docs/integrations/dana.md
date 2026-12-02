@@ -240,6 +240,8 @@ go test -tags danauat -run 'TestUAT$' -v -count=1 -timeout 30m ./internal/gatewa
 | 18.17 | PASS status `00` | Query setelah bayar: `2005500`, `payMethod BALANCE`, `paidTime` terisi. Bukti Finish Notify-nya sendiri **belum diambil**: di mode core notify dikirim ke URL yang terdaftar di dasbor DANA, cek capture webhook di server itu. |
 | 18.22 | PASS `2025800` | refund `225800.00` (nominal ajaib) pada order yang dibayar |
 | 18.21 | PASS `2005800` | refund penuh Rp1.000, respons memuat `refundNo` dan `refundTime` |
+| TC-57-N | **FAIL** `2005700` (run 15.41 WIB) | Cancel referensi yang tidak pernah ada dijawab sukses oleh sandbox. Ditanyakan ke DANA. |
+| TC-58-N | PASS `4035802` (run 15.43 WIB) | Refund 2× nominal ditolak "Exceeds Transaction Amount Limit", bukan `4045813` ASPI. |
 | 18.18 | belum | Notify gagal/expired. Butuh QR yang dipindai lalu dibiarkan kedaluwarsa, dan bukti notify di server. |
 
 ### Rencana session berikutnya (urut)
