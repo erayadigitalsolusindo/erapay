@@ -150,7 +150,7 @@ File CSV harian, delimiter `;`, nama `MERCHANT_SETTLEMENT_<MID>_<UNIT>_<UNITNAME
 
 Sumber: `Skenario Functional Test - QRIS MPM (New).xlsx` (template SNAP BI, diterima Seira 2 Des 2026; tidak disimpan di repo, isinya ditulis ulang di sini). Satu sheet `QRIS MPM`, 22 baris (18.1 s.d. 18.22). Kolom yang harus diisi per baris: `URL Request`, `Request`, `Response`, `Result`, `Signature (use JPG/PNG format)`, `Notes`. Header: "Nama Penyedia Layanan" (= DANA) dan "Nama Layanan API: API QR MPM". Arti kolom `Signature` (tangkapan layar X-SIGNATURE atau tanda tangan penguji): **BELUM JELAS**.
 
-**Baris abu-abu di sheet tidak wajib** (kata Seira, 2 Des 2026): 18.1, 18.5, 18.8–18.14, 18.18, 18.20, 18.22. Yang wajib: 18.2–18.4, 18.6, 18.7, 18.15–18.17, 18.19, 18.21. Sheet terisi dibuat dari bukti runner (`Downloads/Skenario Functional Test - QRIS MPM (New) - EraPay terisi.xlsx` milik Seira, tidak di repo). Kolom E (URL), F (header + body request), G (HTTP + body respons), H (Sesuai/Tidak sesuai), J (catatan). Tersisa di baris wajib: 18.15 (status pending belum teramati) dan bukti Finish Notify 18.17. Kolom I (Signature, JPG/PNG) belum diisi.
+**Baris abu-abu di sheet tidak wajib** (kata Seira, 2 Des 2026): 18.1, 18.5, 18.8–18.14, 18.18, 18.20, 18.22. Yang wajib: 18.2–18.4, 18.6, 18.7, 18.15–18.17, 18.19, 18.21. Sheet terisi dibuat dari bukti runner (`Downloads/Skenario Functional Test - QRIS MPM (New) - EraPay terisi.xlsx` milik Seira, tidak di repo). Kolom E (URL), F (header + body request), G (HTTP + body respons), H (Sesuai/Tidak sesuai), J (catatan). Kolom I (Signature) diisi screenshot kartu bukti dengan mode "Place in Cell" Excel (richData). openpyxl merusak gambar mode ini, jadi gambar disisipkan dengan mengedit XML langsung. File: `... - EraPay terisi + gambar.xlsx` (semua baris wajib ada gambarnya, 2 Des 2026). Tersisa di baris wajib: bukti Finish Notify 18.17 (saat ini berisi bukti Query lunas).
 
 Kode `xx` di baris "Any Service" = kode service SNAP: Generate `47`, Query `55`, Notify `56`, Cancel `57`, Refund `58`. Contoh: 18.2 untuk Generate = `4014700`.
 
@@ -231,7 +231,7 @@ go test -tags danauat -run 'TestUAT$' -v -count=1 -timeout 30m ./internal/gatewa
 | 18.5 | **FAIL** `2004700` | Sandbox tidak menolak `X-EXTERNAL-ID` ganda, bahkan untuk request identik. Tanyakan DANA cara memicunya. |
 | 18.6 | PASS `2004700` | |
 | 18.7 | PASS `4044708` | Dipicu `storeId` tak dikenal. `merchantId` salah justru `4004701 "Merchant Not Valid"`, `merchantId` pendek `5004701`. |
-| 18.15 | **FAIL** `4045501` | QR belum dipindai tidak dikenal Query. Order DANA baru dibuat saat QR dipindai: `createdTime` = waktu pindai, bukan waktu Generate. Pada run berbayar `expiryTime` = `createdTime` + kurang lebih 7,5 menit (tanpa `validityPeriod`). |
+| 18.15 | PASS `2005500` + status `01` (run 13.20 WIB) | Caranya: QR **dipindai tanpa dibayar**, lalu Query (GUI: Cek pending). QR yang belum dipindai dijawab `4045501`. Order DANA baru dibuat saat QR dipindai: `createdTime` = waktu pindai, bukan waktu Generate. Pada run berbayar `expiryTime` = `createdTime` + kurang lebih 7,5 menit (tanpa `validityPeriod`). |
 | 18.16 | PASS `4045501` | |
 | 18.19 | PASS `2005700` | Cancel QR belum dibayar |
 | 18.20 | PASS `2025700` | ref ajaib `2025700` |
