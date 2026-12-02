@@ -200,6 +200,8 @@ Cara memicu yang dipakai skrip (endpoint Gapura). Untuk QRIS core **belum terbuk
 - **Finish Notify**: skrip membuat order dengan URL NOTIFICATION milik DANA (n8n), nominal ajaib `11011.00` (sukses) dan `11012.00` (internal server error), dan untuk expired `validUpTo` = sekarang + 2m15s. Pembayarannya disimulasikan lewat Sandbox Tools: `POST https://dashboard-sandbox.dana.id/merchant-portal-app/api/sandbox-tools/execute` dengan `{"urlEndpoint":"/v1.0/transfer-va/payment.htm","requestBody":{"virtualAccountNo":...}}`. Simulasi bayar **QRIS** lewat Sandbox Tools: **BELUM JELAS**. **Keputusan (Seira, 2 Des 2026):** pembayaran QR dilakukan manual oleh Seira. Runner cukup mencetak `qrContent` (string EMVCo) dan `partnerReferenceNo`, lalu menunggu (polling Query) sampai Seira membayar. Runner tidak perlu mengotomatiskan pembayaran.
 - Tidak ada contoh untuk `X-EXTERNAL-ID` ganda (18.5) maupun Access Token Invalid (18.1).
 
+Test case positif/negatif per API (format ASPI, untuk diserahkan ke Tim IT DANA): `dana-uat-qris-mpm-testcases.md`.
+
 ### GUI UAT di panel platform
 
 Panel platform → Gateway → kartu DANA → **Uji UAT QRIS MPM (sandbox)** (`/platform/gateways/dana-uat`, DEWA saja). Langkahnya:
