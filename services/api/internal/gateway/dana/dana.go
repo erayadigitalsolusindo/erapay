@@ -373,6 +373,16 @@ func safeMsg(s string) string {
 	}, s)
 }
 
+// generatePayload is the Generate QRIS body (core mode); the UAT runner sends the same one.
+func (a *Adapter) generatePayload(ref string, amount int64) map[string]any {
+	return map[string]any{
+		"merchantId": a.cfg.MerchantID, "storeId": a.cfg.StoreID, "partnerReferenceNo": ref,
+		"amount": money{fmtMoney(amount), "IDR"},
+		// The payer is anonymous to us; additionalInfo only carries the mandatory terminal markers.
+		"additionalInfo": map[string]any{"terminalSource": "MER", "envInfo": map[string]string{"terminalType": "SYSTEM", "orderTerminalType": "APP"}},
+	}
+}
+
 func (a *Adapter) CreatePayment(ctx context.Context, r gateway.CreateRequest) (gateway.CreateResult, error) {
 	if r.Method != "QRIS" {
 		return gateway.CreateResult{}, gateway.ErrNotSupported
@@ -381,16 +391,10 @@ func (a *Adapter) CreatePayment(ctx context.Context, r gateway.CreateRequest) (g
 	if !ok || r.Amount <= 0 || r.Currency != "IDR" || r.ExpiresAt.IsZero() || !r.ExpiresAt.After(a.cfg.Now()) {
 		return gateway.CreateResult{}, &gateway.Error{Kind: gateway.Rejected, Message: "invalid create request"}
 	}
-	payload := map[string]any{
-		"merchantId": a.cfg.MerchantID, "storeId": a.cfg.StoreID, "partnerReferenceNo": ref,
-		"amount": money{fmtMoney(r.Amount), "IDR"},
-		// The payer is anonymous to us; additionalInfo only carries the mandatory terminal markers.
-		"additionalInfo": map[string]any{"terminalSource": "MER", "envInfo": map[string]string{"terminalType": "SYSTEM", "orderTerminalType": "APP"}},
-	}
 	if a.cfg.Mode == ModeGapura {
 		return a.createGapura(ctx, r, ref)
 	}
-	env, status, err := a.do(ctx, pathGenerate, payload, rcGenerateOK)
+	env, status, err := a.do(ctx, pathGenerate, a.generatePayload(ref, r.Amount), rcGenerateOK)
 	if err != nil {
 		return gateway.CreateResult{}, err
 	}

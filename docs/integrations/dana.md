@@ -71,7 +71,7 @@ X-SIGNATURE  = base64(RSA-SHA256-PKCS1v15(privateKey, stringToSign))
 1. `amount.value` = string rupiah dengan 2 desimal, mis. `"10000.00"`. EraPay menyimpan rupiah utuh (integer, seperti adapter lain). Adapter mengirim `<rupiah>.00` dan hanya menerima `10000` atau `10000.00`; pecahan sungguhan ditolak, tidak dibulatkan, tanpa float. Laporan settlement memakai **sen** (`TXN_AMOUNT` Long), beda satuan.
 2. `partnerReferenceNo` **maks 25 karakter untuk QRIS**. UUID payment EraPay (36) tidak muat. Keputusan: 128 bit UUID ditulis base36 selalu tepat 25 karakter (36^25 > 2^128), huruf kecil, diisi nol di depan. Bisa dibalik (`dana.LongRef`), jadi tanpa tabel pemetaan, dan webhook langsung kembali ke payment id. Hanya payment id berupa UUID kanonik huruf kecil yang diterima; selain itu ditolak sebelum memanggil DANA. **BELUM JELAS**: apakah DANA menerima huruf di `partnerReferenceNo`.
 
-**Idempotensi.** Retry timeout/respons aneh memakai `partnerReferenceNo` yang sama. Parameter berbeda dengan referensi sama dijawab `4044718 Inconsistent Request`. Perilaku create ulang dengan referensi sama dan parameter sama (apakah mengembalikan `qrContent` yang sama): **BELUM JELAS**, uji di sandbox seperti di finpay.
+**Idempotensi.** Retry timeout/respons aneh memakai `partnerReferenceNo` yang sama. Parameter berbeda dengan referensi sama dijawab `4044718 Inconsistent Request`. Create ulang dengan referensi sama dan parameter sama: sandbox menjawab `2004700` lagi (teramati 2 Des 2026 lewat runner UAT). Apakah `qrContent`-nya sama belum dibandingkan.
 
 ## Kode respons
 
@@ -118,7 +118,7 @@ Hanya `01`/`00` yang jelas teramati dari contoh docs; belum satu pun teramati di
 
 ## Cancel dan Refund
 
-- Cancel memakai `originalPartnerReferenceNo` dan `merchantId` wajib, `amount` opsional. Docs menaruh Cancel **setelah pembayaran** pada alur MPM ("merchant error, void transaksi"). Apakah Cancel bisa membatalkan QR yang belum dibayar: **BELUM JELAS**. Kode `4035700` menunjukkan ada batas waktu cancel. Jangan iklankan cancel sebelum diuji.
+- Cancel memakai `originalPartnerReferenceNo` dan `merchantId` wajib, `amount` opsional. Docs menaruh Cancel **setelah pembayaran** pada alur MPM ("merchant error, void transaksi"). Cancel QR yang belum dibayar: sandbox menjawab `2005700` (runner UAT 18.19, 2 Des 2026). Apakah QR itu benar-benar tidak bisa dibayar lagi belum dicoba. Kode `4035700` menunjukkan ada batas waktu cancel. Jangan iklankan cancel sebelum diuji.
 - Refund: `partnerRefundNo` wajib (kunci idempotensi refund), `refundAmount` (parsial didukung secara tersirat), `additionalInfo.asyncRefund` (`true`/`false`). Respons sukses memuat `refundNo`, `refundTime`. Refund mengurangi **saldo merchant di DANA** (`4035814` saldo kurang): model dana dan siapa yang menanggung: **BELUM JELAS**.
 - Jangan tampil sebagai supported di UI sebelum flag ON dan terkonfirmasi.
 
@@ -198,11 +198,37 @@ Cara memicu yang dipakai skrip (endpoint Gapura). Untuk QRIS core **belum terbuk
 - **Finish Notify**: skrip membuat order dengan URL NOTIFICATION milik DANA (n8n), nominal ajaib `11011.00` (sukses) dan `11012.00` (internal server error), dan untuk expired `validUpTo` = sekarang + 2m15s. Pembayarannya disimulasikan lewat Sandbox Tools: `POST https://dashboard-sandbox.dana.id/merchant-portal-app/api/sandbox-tools/execute` dengan `{"urlEndpoint":"/v1.0/transfer-va/payment.htm","requestBody":{"virtualAccountNo":...}}`. Simulasi bayar **QRIS** lewat Sandbox Tools: **BELUM JELAS**. **Keputusan (Seira, 2 Des 2026):** pembayaran QR dilakukan manual oleh Seira. Runner cukup mencetak `qrContent` (string EMVCo) dan `partnerReferenceNo`, lalu menunggu (polling Query) sampai Seira membayar. Runner tidak perlu mengotomatiskan pembayaran.
 - Tidak ada contoh untuk `X-EXTERNAL-ID` ganda (18.5) maupun Access Token Invalid (18.1).
 
+### Runner UAT (`internal/gateway/dana/uat_test.go`)
+
+Tes dengan build tag `danauat`, tidak ikut `go test ./...`. Memakai kredensial `dana`/`sandbox` dari **DB lokal** (`ERAPAY_DATABASE_URL` + `ERAPAY_ENCRYPTION_KEY` dari `.env` root) dan wajib mode `core`. Signing memakai `Adapter.do` yang sama dengan produksi. Header dirusak lewat `http.RoundTripper` setelah ditandatangani, dan body Generate memakai `generatePayload` yang sama dengan `CreatePayment`. Dari `services/api`:
+
+```bash
+go test -tags danauat -run 'TestUAT$' -v -count=1 -timeout 30m ./internal/gateway/dana/
+```
+
+`DANA_UAT_PAY=1` menambah 18.17, 18.22, 18.21. Runner mencetak `qrContent` + `partnerReferenceNo`, menunggu maks 10 menit sampai dibayar manual (Query `00`), lalu refund `225800.00` (in progress) dan refund penuh. `DANA_UAT_OUT` = folder bukti (bawaan: folder temp baru). Isinya satu file `.md` per run dengan URL, header, body, dan respons per skenario untuk kolom E–H. Private key tidak pernah ditulis.
+
+**Hasil run 2 Des 2026 (tanpa bayar):**
+
+| No | Hasil | Catatan |
+|---|---|---|
+| 18.2 | PASS `4014700` | X-SIGNATURE dirusak |
+| 18.3 | PASS `4004702` | `X-TIMESTAMP` kosong |
+| 18.4 | PASS `4004701` | amount `"1000"` tanpa desimal |
+| 18.5 | **FAIL** `2004700` | Sandbox tidak menolak `X-EXTERNAL-ID` ganda, bahkan untuk request identik. Tanyakan DANA cara memicunya. |
+| 18.6 | PASS `2004700` | |
+| 18.7 | PASS `4044708` | Dipicu `storeId` tak dikenal. `merchantId` salah justru `4004701 "Merchant Not Valid"`, `merchantId` pendek `5004701`. |
+| 18.15 | **FAIL** `4045501` | QR belum dipindai tidak dikenal Query (sudah diketahui). |
+| 18.16 | PASS `4045501` | |
+| 18.19 | PASS `2005700` | Cancel QR belum dibayar |
+| 18.20 | PASS `2025700` | ref ajaib `2025700` |
+| 18.17, 18.21, 18.22 | belum | perlu `DANA_UAT_PAY=1` dan bayar manual |
+
 ### Rencana session berikutnya (urut)
 
 0. Uji dari lokal (`.env`, DB lokal, kredensial sandbox `core`). Untuk 18.17/18.18: isi `dana_public_key` lokal dan tentukan cara DANA menjangkau callback (tunnel, atau jalankan di server produksi dengan jalur `core`).
 1. ~~Baca `dana-id/uat-script`~~ (selesai, lihat di atas: tidak ada modul QRIS core, runner sendiri diperlukan).
-2. Runner: tes Go di paket `dana` dengan build tag (mis. `//go:build danauat`), kredensial sandbox dari env (bukan repo), memakai `stringToSign`/`sign` internal untuk merusak signature, mengosongkan `X-TIMESTAMP`, mengirim amount tanpa desimal, dan mengulang `X-EXTERNAL-ID`. Keluaran: URL, request, response per nomor skenario untuk ditempel ke kolom E–H (tanpa private key; `X-SIGNATURE` boleh karena sekali pakai).
+2. ~~Runner~~ (selesai, lihat "Runner UAT" di atas). Berikutnya: jalankan dengan `DANA_UAT_PAY=1` (Seira membayar QR), cek Finish Notify di capture webhook server, dan coba 18.15 dengan Query setelah QR dipindai tapi belum dibayar. Rencana semula: tes Go di paket `dana` dengan build tag, memakai `stringToSign`/`sign` internal untuk merusak signature, mengosongkan `X-TIMESTAMP`, mengirim amount tanpa desimal, dan mengulang `X-EXTERNAL-ID`. Keluaran: URL, request, response per nomor skenario untuk ditempel ke kolom E–H (tanpa private key; `X-SIGNATURE` boleh karena sekali pakai).
 3. Cancel dan Refund di adapter (SNAP 57 dan 58) sesuai bagian "Cancel dan Refund" di atas, lalu coba pemicu `2025700`/`225800.00`. Tetap tidak diiklankan di `Capabilities` sampai lolos sandbox. Refund adalah perubahan finansial: wajib uji idempotency (`partnerRefundNo`) dan concurrency (AGENTS.md).
 4. Tanyakan DANA: 18.1 (access token), 18.8–18.14 (N/A?), 18.15 (query pending untuk QR core), arti kolom `Signature`, apakah callback kita diuji dengan kasus negatif, dan apakah QRIS core punya daftar Mandatory API Testing di portal.
 5. Bila callback diuji negatif: balasan SNAP khusus DANA untuk signature salah/field salah/`X-EXTERNAL-ID` ganda, lewat adapter (seperti `WebhookAck`), tanpa mengubah perilaku gateway lain.
