@@ -8,6 +8,8 @@
 	let qr = $state<{ text: string; ref: string; img: string } | null>(null);
 	let busy = $state<string | null>(null);
 	let error = $state<string | null>(null);
+	// Bukti dipotong rapi (tanpa scroll) sampai dibuka penuh, supaya bisa di-screenshot utuh.
+	let full = $state<Record<string, boolean>>({});
 
 	const order = (no: string) => (no === 'QR' ? 99 : Number(no.split('.')[1] ?? 0));
 	const rows = $derived(Object.values(results).sort((a, b) => order(a.no) - order(b.no)));
@@ -129,15 +131,16 @@
 					<div class="space-y-2 border-t border-ink/10 bg-ink/[.02] p-4 text-[11px]">
 						<p class="break-all"><b>URL</b> <code class="font-mono">{s.url}</code></p>
 						<div class="grid gap-2 lg:grid-cols-2">
-							<div>
-								<p class="mb-1 font-bold">Request</p>
-								<pre class="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-surface p-2 font-mono text-[10px]">{s.request}</pre>
-							</div>
-							<div>
-								<p class="mb-1 font-bold">Response</p>
-								<pre class="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-surface p-2 font-mono text-[10px]">{s.response}</pre>
-							</div>
+							{#each [{ label: 'Request', text: s.request }, { label: 'Response', text: s.response }] as b (b.label)}
+								<div>
+									<p class="mb-1 font-bold">{b.label}</p>
+									<pre class="whitespace-pre-wrap break-all rounded-lg bg-surface p-2 font-mono text-[10px] {full[s.no] ? '' : 'max-h-80 overflow-hidden'}">{b.text}</pre>
+								</div>
+							{/each}
 						</div>
+						<button type="button" onclick={() => (full[s.no] = !full[s.no])} aria-expanded={!!full[s.no]} class="rounded-full border border-ink/15 px-3 py-1 text-[11px] font-bold text-ink/70 transition hover:bg-ink/5">
+							{full[s.no] ? 'Ringkas' : 'Selengkapnya'}
+						</button>
 					</div>
 				</details>
 			{/each}
