@@ -71,6 +71,32 @@ func (a *Adapter) RunUAT(ctx context.Context, action, ref string) ([]gateway.UAT
 		_, unpaid := newRef()
 		env = u.call(ctx, pathGenerate, cp.generatePayload(unpaid, uatAmount), nil)
 		u.add("18.6", "Generate QR", false, rcGenerateOK, env.ResponseCode)
+		qrc := env.QRContent
+
+		// ASPI 48–50 are issuer-side: EraPay as acquirer never calls them. Sent anyway as evidence of whether the DANA
+		// sandbox opens them to a merchant. Paths follow Generate's .htm pattern; DANA documents none of them.
+		_, r = newRef()
+		env = u.call(ctx, pathDecode, map[string]any{"partnerReferenceNo": r, "qrContent": qrc, "merchantId": mid, "scanTime": timestamp(a.cfg.Now())}, nil)
+		u.issuer("TC-48-P", "Decode QR valid (sisi issuer)", env)
+		broken := qrc
+		if len(broken) > 4 {
+			broken = broken[:len(broken)-4] + "0000" // wrong CRC (tag 63)
+		}
+		_, r = newRef()
+		env = u.call(ctx, pathDecode, map[string]any{"partnerReferenceNo": r, "qrContent": broken, "merchantId": mid, "scanTime": timestamp(a.cfg.Now())}, nil)
+		u.issuer("TC-48-N", "Decode QR dengan CRC salah (sisi issuer)", env)
+		env = u.call(ctx, pathApplyOTT, map[string]any{"userResources": []string{"OTT"}}, nil)
+		u.issuer("TC-49-P", "Apply OTT (sisi issuer)", env)
+		env = u.call(ctx, pathApplyOTT, map[string]any{"userResources": []string{}}, nil)
+		u.issuer("TC-49-N", "Apply OTT tanpa userResources (sisi issuer)", env)
+		_, r = newRef()
+		env = u.call(ctx, pathPaymentH2H, map[string]any{"partnerReferenceNo": r, "merchantId": mid, "amount": money{fmtMoney(uatAmount), "IDR"}}, nil)
+		u.issuer("TC-50-P", "Payment Host to Host (sisi issuer)", env)
+		_, r = newRef()
+		env = u.call(ctx, pathPaymentH2H, map[string]any{"partnerReferenceNo": r, "merchantId": mid, "amount": money{"99999999999999.00", "IDR"}}, nil)
+		u.issuer("TC-50-N", "Payment Host to Host melebihi limit (sisi issuer)", env)
+
+		u.notifyNegative(unpaid)
 
 		// A wrong merchantId answers 4004701 "Merchant Not Valid"; 4044708 "Invalid Merchant" comes from a wrong storeId.
 		_, r = newRef()
@@ -130,10 +156,61 @@ func (a *Adapter) RunUAT(ctx context.Context, action, ref string) ([]gateway.UAT
 }
 
 const (
-	uatAmount  = 1000 // rupiah
-	pathCancel = "/v1.0/debit/cancel.htm"
-	pathRefund = "/v1.0/debit/refund.htm"
+	uatAmount      = 1000 // rupiah
+	pathCancel     = "/v1.0/debit/cancel.htm"
+	pathRefund     = "/v1.0/debit/refund.htm"
+	pathDecode     = "/v1.0/qr/qr-mpm-decode.htm"
+	pathApplyOTT   = "/v1.0/qr/apply-ott.htm"
+	pathPaymentH2H = "/v1.0/qr/qr-mpm-payment.htm"
 )
+
+// issuer records an issuer-side probe (ASPI 48–50). It passes when DANA does NOT serve the call to a merchant
+// (observed 2 Dec 2026: 48 and 49 demand Authorization-Customer, a payer token; 50 answers HTTP 200 with no body),
+// which is the evidence that the row is N/A for an acquirer.
+func (u *uatRun) issuer(no, name string, env envelope) {
+	got := env.ResponseCode
+	if got == "" {
+		got = fmt.Sprintf("HTTP %d tanpa isi", u.rec.status)
+	}
+	u.addOK(no, name, "tidak dilayani untuk merchant (N/A)", got, u.rec.status != 0 && !strings.HasPrefix(env.ResponseCode, "2")).Optional = true
+}
+
+// notifyNegative is the negative Payment Notification case (ASPI 52, DANA 56). DANA is the sender, so it is shown on
+// EraPay's own verifier: the same VerifyWebhook, keyed with EraPay's public key so a correctly signed control can
+// pass. The control must pass and the tampered copy must be refused; the webhook endpoint answers that refusal HTTP 400.
+func (u *uatRun) notifyNegative(ref string) {
+	v := *u.a
+	v.pub = &u.a.priv.PublicKey
+	body, _ := json.Marshal(map[string]any{"originalPartnerReferenceNo": ref, "merchantId": u.a.cfg.MerchantID,
+		"latestTransactionStatus": "00", "amount": money{fmtMoney(uatAmount), "IDR"}})
+	ts := timestamp(u.a.cfg.Now())
+	good, err := v.sign(stringToSign(http.MethodPost, pathNotify, body, ts))
+	h := http.Header{"X-Timestamp": {ts}, "Content-Type": {"application/json"}}
+	h.Set("X-SIGNATURE", good)
+	_, ctrl := v.VerifyWebhook(h, pathNotify, body)
+	raw, _ := base64.StdEncoding.DecodeString(good)
+	if len(raw) > 0 {
+		raw[0] ^= 0xff
+	}
+	h.Set("X-SIGNATURE", base64.StdEncoding.EncodeToString(raw))
+	_, bad := v.VerifyWebhook(h, pathNotify, body)
+	refused := errors.Is(bad, gateway.ErrInvalidSignature)
+	got := "diterima"
+	if refused {
+		got = "ditolak (HTTP 400)"
+	}
+	u.steps = append(u.steps, gateway.UATStep{No: "TC-56-N", Name: "Notifikasi dengan signature salah (verifikator EraPay)", Optional: true,
+		Expected: "ditolak (HTTP 400)", Got: got, OK: err == nil && ctrl == nil && refused, URL: "POST " + pathNotify + " (callback EraPay, diuji tanpa jaringan)",
+		Request: dumpHeader(h) + "\n" + pretty(string(body)),
+		Response: fmt.Sprintf("Signature benar (kontrol): %s\nSignature salah: %v\nKunci uji: public key EraPay sendiri; private key DANA tidak ada pada kami.", verdict(ctrl), bad)})
+}
+
+func verdict(err error) string {
+	if err == nil {
+		return "diterima"
+	}
+	return "ditolak: " + err.Error()
+}
 
 var errUATRef = errors.New("dana uat: unknown action or reference")
 
@@ -163,7 +240,11 @@ func (u *uatRun) query(ctx context.Context, ref string) envelope {
 }
 
 func (u *uatRun) add(no, name string, optional bool, want, got string) *gateway.UATStep {
-	s := u.addOK(no, name, want, got, got == want)
+	ok := got == want
+	if got == "" && u.rec.status != 0 {
+		got = fmt.Sprintf("HTTP %d", u.rec.status) // no SNAP body, e.g. a path DANA does not serve
+	}
+	s := u.addOK(no, name, want, got, ok)
 	s.Optional = optional
 	return s
 }

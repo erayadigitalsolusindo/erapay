@@ -709,3 +709,17 @@ func TestRunUATSandboxCoreOnly(t *testing.T) {
 		t.Fatal("a malformed reference must be refused before any call")
 	}
 }
+
+// The negative notification case must pass only because the tampered copy is refused while the signed control passes.
+func TestUATNotifyNegative(t *testing.T) {
+	a, err := New(Config{BaseURL: SandboxURL, MerchantID: "M1", ClientID: "C1", StoreID: "S1", PrivateKeyPEM: privPEM(merchantKey)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, ref := newRef()
+	u := &uatRun{a: a, rec: &recorder{}}
+	u.notifyNegative(ref)
+	if s := u.steps[0]; !s.OK || s.Got != "ditolak (HTTP 400)" || !strings.Contains(s.Response, "kontrol): diterima") {
+		t.Fatalf("step = %+v", s)
+	}
+}

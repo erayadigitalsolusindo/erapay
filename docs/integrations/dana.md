@@ -209,7 +209,7 @@ Panel platform → Gateway → kartu DANA → **Uji UAT QRIS MPM (sandbox)** (`/
 2. **Buat QR**: menampilkan gambar QR, teks QR, dan `partnerReferenceNo`.
 3. Dengan QR itu: **Cek pending** (18.15, pindai tanpa bayar), **Cek lunas** (18.17, setelah bayar), **Refund** (18.22 lalu 18.21).
 
-Tiap baris hasil bisa dibuka untuk melihat URL, request, dan respons (bukti untuk kolom E–G). Baris abu-abu sheet ditandai "tidak wajib". Diverifikasi lokal 2 Des 2026: wajib lulus 7/7 untuk langkah otomatis.
+Hasil dan QR terakhir disimpan di `localStorage` browser (tahan refresh, tombol "Kosongkan hasil"). Tiap baris hasil bisa dibuka untuk melihat URL, request, dan respons (bukti untuk kolom E–G). Baris abu-abu sheet ditandai "tidak wajib". Diverifikasi lokal 2 Des 2026: wajib lulus 7/7 untuk langkah otomatis.
 
 Kode: `gateway.UATRunner` (interface opsional, seperti `ConnectionTester`). Implementasinya `dana.Adapter.RunUAT` (`uat.go`), yang menolak jalan selain di host sandbox dengan jalur core. `gwcred.Service.UAT` membangun adapter dari kredensial **sandbox** tersimpan untuk satu panggilan (adapter live tidak disentuh) dan mencatat audit `gateway_credentials.uat`. Endpoint: `POST /v1/platform/gateway-credentials/{gateway}/sandbox/uat` dengan body `{action, ref}`, action `auto|qr|pending|paid|refund`. Server memakai kredensial DANA sandbox milik DB-nya sendiri, jadi untuk uji jalur core jalankan di lokal (server produksi saat ini `gapura`, dan akan ditolak).
 
@@ -242,6 +242,8 @@ go test -tags danauat -run 'TestUAT$' -v -count=1 -timeout 30m ./internal/gatewa
 | 18.21 | PASS `2005800` | refund penuh Rp1.000, respons memuat `refundNo` dan `refundTime` |
 | TC-57-N | **FAIL** `2005700` (run 15.41 WIB) | Cancel referensi yang tidak pernah ada dijawab sukses oleh sandbox. Ditanyakan ke DANA. |
 | TC-58-N | PASS `4035802` (run 15.43 WIB) | Refund 2× nominal ditolak "Exceeds Transaction Amount Limit", bukan `4045813` ASPI. |
+| TC-48..50 | N/A terbukti | Decode/Apply OTT dijawab `4004802`/`4004902` "Invalid Mandatory Field Authorization-Customer"; `qr-mpm-payment.htm` HTTP 200 tanpa isi. |
+| TC-56-N | PASS | Verifikator EraPay menolak signature salah (kontrol benar diterima), diuji dengan kunci EraPay sendiri. |
 | 18.18 | belum | Notify gagal/expired. Butuh QR yang dipindai lalu dibiarkan kedaluwarsa, dan bukti notify di server. |
 
 ### Rencana session berikutnya (urut)

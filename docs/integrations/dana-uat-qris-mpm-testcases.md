@@ -11,11 +11,11 @@ Peran EraPay: **acquirer-side aggregator** (merchant menampilkan QR, pembeli mem
 | # | API (ASPI) | Path DANA | Kode service ASPI / DANA | Positif | Negatif |
 |---|---|---|---|---|---|
 | 1 | Generate QR MPM | `POST /v1.0/qr/qr-mpm-generate.htm` | 47 / 47 | LULUS | LULUS |
-| 2 | Decode QR MPM | (sisi issuer) | 48 | N/A (usul) | N/A (usul) |
-| 3 | Payment Redirect (Apply OTT) | (sisi issuer) | 49 | N/A (usul) | N/A (usul) |
-| 4 | Payment Host to Host | (sisi issuer) | 50 | N/A (usul) | N/A (usul) |
+| 2 | Decode QR MPM | `/v1.0/qr/qr-mpm-decode.htm` (sisi issuer) | 48 | N/A terbukti | N/A terbukti |
+| 3 | Payment Redirect (Apply OTT) | `/v1.0/qr/apply-ott.htm` (sisi issuer) | 49 | N/A terbukti | N/A terbukti |
+| 4 | Payment Host to Host | `/v1.0/qr/qr-mpm-payment.htm` (sisi issuer) | 50 | N/A terbukti | N/A terbukti |
 | 5 | Query Payment | `POST /rest/v1.1/debit/status` | 51 / 55 | LULUS | LULUS |
-| 6 | Payment Notification | `POST /v1.0/debit/notify` (DANA → EraPay) | 52 / 56 | Menunggu bukti callback | Siap, belum dipicu DANA |
+| 6 | Payment Notification | `POST /v1.0/debit/notify` (DANA → EraPay) | 52 / 56 | LULUS (lunas lewat Query; bukti callback menunggu) | LULUS (verifikator EraPay) |
 | 7 | Cancel Payment | `POST /v1.0/debit/cancel.htm` | 77 / 57 | LULUS | **Tidak sesuai** (sandbox menjawab sukses) |
 | 8 | Refund Payment | `POST /v1.0/debit/refund.htm` | 78 / 58 | LULUS | LULUS (kode DANA `4035802`) |
 
@@ -70,7 +70,7 @@ Diharapkan: `2004800`, `merchantName`, `merchantInfos[]` (`merchantPAN`, `acquir
 Request: `qrContent` dengan CRC (tag 63) diubah.
 Diharapkan: `4004800` (Parsing Error).
 
-Status: **usul N/A**. Decode dipanggil aplikasi pembayar (issuer), bukan oleh EraPay sebagai acquirer. Mohon konfirmasi.
+Status: **N/A terbukti** (2 Des 2026). Kedua request dikirim ke `https://api.sandbox.dana.id/v1.0/qr/qr-mpm-decode.htm` dengan kredensial merchant; DANA menjawab HTTP 400 `4004802` "Invalid Mandatory Field Authorization-Customer". API ini butuh token konsumen (issuer), yang tidak dimiliki merchant acquirer.
 
 ## 3. Payment Redirect: Apply OTT (49), sisi issuer
 
@@ -83,7 +83,7 @@ Diharapkan: `2004900`, `userResources[0].resourceType = "OTT"`, `value` terisi.
 
 Diharapkan: `4034902` (Exceeds Transaction Amount Limit).
 
-Status: **usul N/A** (alasan sama dengan Decode).
+Status: **N/A terbukti**. `/v1.0/qr/apply-ott.htm` menjawab HTTP 400 `4004902` "Invalid Mandatory Field Authorization-Customer" untuk kedua request.
 
 ## 4. Payment Host to Host (50), sisi issuer
 
@@ -96,7 +96,7 @@ Diharapkan: `2005000`, `referenceNo` dan `transactionDate` terisi.
 
 Diharapkan: `4035002`.
 
-Status: **usul N/A** (alasan sama dengan Decode).
+Status: **N/A terbukti**. `/v1.0/qr/qr-mpm-payment.htm` menjawab HTTP 200 tanpa isi (bukan respons SNAP) untuk kedua request: path ini tidak dilayani untuk merchant.
 
 ---
 
@@ -165,6 +165,7 @@ Request sama dengan TC-56-P, `X-SIGNATURE` diubah.
 
 Diharapkan: notifikasi ditolak dan status pembayaran tidak berubah.
 Perilaku EraPay saat ini: HTTP 400 dengan body error EraPay, **bukan** format SNAP `4015600` "Unauthorized. Signature".
+Hasil (2 Des 2026): **LULUS** pada verifikator EraPay. Karena private key DANA tidak ada pada kami, uji memakai pasangan kunci EraPay sendiri dengan kode verifikasi yang sama: notifikasi bertanda tangan benar (kontrol) diterima, salinan dengan `X-SIGNATURE` diubah ditolak (`signature_mismatch`), dan endpoint menjawab HTTP 400.
 
 Pertanyaan untuk DANA: apakah endpoint callback merchant diuji dengan kasus negatif? Bila ya, kami akan menyesuaikan balasan ke format SNAP (`4015600`, `4005601`, `4005602`, `4095600`).
 
@@ -253,7 +254,7 @@ Dijalankan terhadap Generate (47):
 ## Pertanyaan untuk Tim IT DANA
 
 1. 18.5: bagaimana memicu `4094700` (X-EXTERNAL-ID ganda) di sandbox QRIS core?
-2. 18.1 dan 18.8–18.14 (Decode, Apply OTT, Payment H2H): boleh diisi N/A untuk merchant acquirer?
+2. 18.1 dan 18.8–18.14 (Decode, Apply OTT, Payment H2H): sandbox meminta `Authorization-Customer` (48, 49) atau tidak melayani path (50). Boleh diisi N/A untuk merchant acquirer?
 3. 18.7: pemicu Invalid Merchant yang benar (`storeId` atau `merchantId`)?
 4. Payment Notification: URL callback mana yang terdaftar untuk sandbox QRIS core, dan apakah callback merchant diuji dengan kasus negatif?
 5. 18.22: apakah kode yang benar `2025800`?
