@@ -4,6 +4,7 @@
 	import { confirmDialog } from '../../../../../lib/ui/dialog.svelte';
 	import GatewayLogo from '../../../../../lib/components/GatewayLogo.svelte';
 	import type { UATStep } from './+page.server';
+	import { API, lampiranHTML } from './lampiran';
 
 	// Hasil terakhir per nomor skenario; langkah berikutnya menimpa nomor yang sama.
 	let results = $state<Record<string, UATStep>>({});
@@ -75,17 +76,13 @@
 		{ action: 'refund', label: 'Refund (18.21, 18.22, TC-58-N)', hint: 'Setelah lunas. Refund berlebih (ditolak), lalu refund penuh Rp1.000.' }
 	];
 
-	// 1 positif + 1 negatif per API QR MPM ASPI (docs/integrations/dana-uat-qris-mpm-testcases.md).
-	const API: { sc: string; name: string; pos: string; neg: string; note?: string; na?: boolean }[] = [
-		{ sc: '47', name: 'Generate QR MPM', pos: '18.6', neg: '18.7' },
-		{ sc: '48', name: 'Decode QR MPM', pos: 'TC-48-P', neg: 'TC-48-N', note: 'Sisi issuer: dibuktikan DANA tidak melayaninya untuk merchant', na: true },
-		{ sc: '49', name: 'Payment Redirect (Apply OTT)', pos: 'TC-49-P', neg: 'TC-49-N', note: 'Sisi issuer: dibuktikan DANA tidak melayaninya untuk merchant', na: true },
-		{ sc: '50', name: 'Payment Host to Host', pos: 'TC-50-P', neg: 'TC-50-N', note: 'Sisi issuer: dibuktikan DANA tidak melayaninya untuk merchant', na: true },
-		{ sc: '51', name: 'Query Payment', pos: '18.15', neg: '18.16' },
-		{ sc: '52', name: 'Payment Notification', pos: '18.17', neg: 'TC-56-N', note: 'Negatif diuji di verifikator callback EraPay' },
-		{ sc: '77', name: 'Cancel Payment', pos: '18.19', neg: 'TC-57-N' },
-		{ sc: '78', name: 'Refund Payment', pos: '18.21', neg: 'TC-58-N' }
-	];
+	// Lampiran PDF: dokumen cetak di jendela baru, disimpan lewat "Simpan sebagai PDF" di dialog cetak browser.
+	function printLampiran() {
+		const w = window.open('', '_blank');
+		if (!w) return void (error = 'Jendela lampiran diblokir browser. Izinkan pop-up untuk halaman ini.');
+		w.document.write(lampiranHTML(results, new Date()));
+		w.document.close();
+	}
 </script>
 
 <svelte:head><title>UAT DANA QRIS MPM</title></svelte:head>
@@ -160,9 +157,12 @@
 	</section>
 
 	<section class="card overflow-hidden" aria-labelledby="uat-api">
-		<div class="px-4 pt-4 sm:px-5">
-			<h2 id="uat-api" class="text-sm font-extrabold">Test case per API ASPI</h2>
-			<p class="muted text-[11px]">1 positif dan 1 negatif per API QR MPM (Aplikasi Pengujian ASPI), untuk Tim IT DANA. Terisi dari hasil di bawah.</p>
+		<div class="flex flex-wrap items-start gap-3 px-4 pt-4 sm:px-5">
+			<div class="min-w-0 flex-1">
+				<h2 id="uat-api" class="text-sm font-extrabold">Test case per API ASPI</h2>
+				<p class="muted text-[11px]">1 positif dan 1 negatif per API QR MPM (Aplikasi Pengujian ASPI), untuk Tim IT DANA. Terisi dari hasil di bawah.</p>
+			</div>
+			<button type="button" onclick={printLampiran} disabled={!rows.length} class="rounded-full bg-merah px-4 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-merah-tua disabled:opacity-50">Unduh lampiran (PDF)</button>
 		</div>
 		<div class="mt-3 overflow-x-auto">
 			<table class="w-full text-left text-xs">
