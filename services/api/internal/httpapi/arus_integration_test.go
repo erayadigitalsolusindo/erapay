@@ -13,6 +13,7 @@ import (
 
 	"github.com/erayadigitalsolusindo/erapay/services/api/internal/apikey"
 	"github.com/erayadigitalsolusindo/erapay/services/api/internal/onboarding"
+	"github.com/erayadigitalsolusindo/erapay/services/api/internal/outbound"
 	"github.com/erayadigitalsolusindo/erapay/services/api/internal/platformsetting"
 	"github.com/erayadigitalsolusindo/erapay/services/api/internal/qrisgate"
 )
@@ -215,6 +216,41 @@ func TestARUSListenerSetupReusesSecretAndNeedsKeyToken(t *testing.T) {
 	}
 	if b, _ := decode(t, arusRequest(t, server, keyTok, http.MethodPost, path, ""))["link"].(string); b != l1 {
 		t.Fatalf("secret must be reused: %q vs %q", b, l1)
+	}
+}
+
+func TestARUSWebhookEndpointCreatesThenRotates(t *testing.T) {
+	w := setup(t)
+	const provision, keyTok = "arus-provision-test-token-that-is-long-enough", "arus-key-test-token-that-is-long-enough-xx"
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	server := httptest.NewServer(NewRouter(Deps{Log: log, Onboarding: onboarding.NewService(w.db, w.acct, onboarding.Config{Log: log}),
+		Outbound: outbound.NewService(w.db, testBox(t), log), ARUSProvisionToken: provision, ARUSKeyToken: keyTok}))
+	t.Cleanup(server.Close)
+	tenant := uuid.New()
+	path := "/v1/integrations/arus/tenants/" + tenant.String() + "/webhook-endpoint"
+	const hook = `{"url":"https://93.184.216.34/webhooks/erapay/x"}`
+	if r := arusRequest(t, server, provision, http.MethodPost, path, hook); r.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("provision token must not register webhooks: %d", r.StatusCode)
+	}
+	if r := arusRequest(t, server, keyTok, http.MethodPost, path, hook); r.StatusCode != http.StatusNotFound {
+		t.Fatalf("unlinked: %d", r.StatusCode)
+	}
+	if r := arusRequest(t, server, provision, http.MethodPost, "/v1/integrations/arus/tenants",
+		fmt.Sprintf(`{"tenant_id":%q,"business_name":"Toko A","owner_name":"Pemilik","owner_email":"owner@a.test","accepted_terms":true}`, tenant)); r.StatusCode != http.StatusOK {
+		t.Fatalf("link: %d", r.StatusCode)
+	}
+	if r := arusRequest(t, server, keyTok, http.MethodPost, path, `{"url":"http://127.0.0.1/x"}`); r.StatusCode != http.StatusBadRequest {
+		t.Fatalf("private url must be rejected: %d", r.StatusCode)
+	}
+	first := arusRequest(t, server, keyTok, http.MethodPost, path, hook)
+	a := decode(t, first)
+	s1, _ := a["secret"].(string)
+	if first.StatusCode != http.StatusOK || !strings.HasPrefix(s1, "whsec_") || first.Header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("create: %d %v", first.StatusCode, a)
+	}
+	b := decode(t, arusRequest(t, server, keyTok, http.MethodPost, path, hook))
+	if s2, _ := b["secret"].(string); !strings.HasPrefix(s2, "whsec_") || s2 == s1 || b["id"] != a["id"] {
+		t.Fatalf("second call must rotate the same endpoint: %v vs %v", a, b)
 	}
 }
 

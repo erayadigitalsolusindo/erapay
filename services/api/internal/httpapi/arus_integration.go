@@ -17,6 +17,7 @@ import (
 	"github.com/erayadigitalsolusindo/erapay/services/api/internal/auth"
 	"github.com/erayadigitalsolusindo/erapay/services/api/internal/gwaccount"
 	"github.com/erayadigitalsolusindo/erapay/services/api/internal/onboarding"
+	"github.com/erayadigitalsolusindo/erapay/services/api/internal/outbound"
 	"github.com/erayadigitalsolusindo/erapay/services/api/internal/qrisgate"
 	"github.com/erayadigitalsolusindo/erapay/services/api/internal/routing"
 )
@@ -274,6 +275,55 @@ func (d Deps) arusListenerSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{"link": "erapaylistener://setup?" + q.Encode(), "ready": acc.Ready})
+}
+
+// arusWebhookEndpoint: POST /v1/integrations/arus/tenants/{tenant_id}/webhook-endpoint — server-to-server (token key).
+// Mendaftarkan URL webhook merchant (penerima di ARUS) tanpa sesi dashboard. Idempoten: endpoint aktif dengan URL yang
+// sama diputar rahasianya (rahasia lama tak bisa dibaca ulang), selain itu dibuat baru. Rahasia hanya ada di respons ini.
+func (d Deps) arusWebhookEndpoint(w http.ResponseWriter, r *http.Request) {
+	tenantID, err := uuid.Parse(chi.URLParam(r, "tenant_id"))
+	if err != nil || d.Onboarding == nil || d.Outbound == nil {
+		writeError(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "invalid tenant_id or webhook registration disabled", false)
+		return
+	}
+	var body struct {
+		URL string `json:"url"`
+	}
+	if _, ok := decodeStrict(w, r, 4<<10, &body); !ok {
+		return
+	}
+	if body.URL == "" {
+		writeError(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "url is required", false)
+		return
+	}
+	link, err := d.Onboarding.ARUSTenantStatus(r.Context(), tenantID)
+	if errors.Is(err, onboarding.ErrNotFound) {
+		writeError(w, r, http.StatusNotFound, "NOT_FOUND", "tenant is not linked", false)
+		return
+	}
+	var e outbound.Endpoint
+	if err == nil {
+		mid, act := link.MerchantID.String(), outbound.Actor{RequestID: middleware.GetReqID(r.Context())}
+		var existing []outbound.Endpoint
+		if existing, err = d.Outbound.ListEndpoints(r.Context(), mid); err == nil {
+			rotated := false
+			for _, x := range existing {
+				if x.Status == "active" && x.URL == body.URL {
+					e, err = d.Outbound.RotateSecret(r.Context(), mid, x.ID, act)
+					rotated = true
+					break
+				}
+			}
+			if !rotated {
+				e, err = d.Outbound.CreateEndpoint(r.Context(), mid, body.URL, act)
+			}
+		}
+	}
+	if !d.outboundErr(w, r, err) {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, e)
 }
 
 // arusQRISGate: GET /v1/integrations/arus/tenants/{tenant_id}/qrisgate — server-to-server (token key).
