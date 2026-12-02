@@ -150,6 +150,8 @@ File CSV harian, delimiter `;`, nama `MERCHANT_SETTLEMENT_<MID>_<UNIT>_<UNITNAME
 
 Sumber: `Skenario Functional Test - QRIS MPM (New).xlsx` (template SNAP BI, diterima Seira 2 Des 2026; tidak disimpan di repo, isinya ditulis ulang di sini). Satu sheet `QRIS MPM`, 22 baris (18.1 s.d. 18.22). Kolom yang harus diisi per baris: `URL Request`, `Request`, `Response`, `Result`, `Signature (use JPG/PNG format)`, `Notes`. Header: "Nama Penyedia Layanan" (= DANA) dan "Nama Layanan API: API QR MPM". Arti kolom `Signature` (tangkapan layar X-SIGNATURE atau tanda tangan penguji): **BELUM JELAS**.
 
+**Baris abu-abu di sheet tidak wajib** (kata Seira, 2 Des 2026): 18.1, 18.5, 18.8–18.14, 18.18, 18.20, 18.22. Yang wajib: 18.2–18.4, 18.6, 18.7, 18.15–18.17, 18.19, 18.21. Sheet terisi dibuat dari bukti runner (`Downloads/Skenario Functional Test - QRIS MPM (New) - EraPay terisi.xlsx` milik Seira, tidak di repo). Kolom E (URL), F (header + body request), G (HTTP + body respons), H (Sesuai/Tidak sesuai), J (catatan). Tersisa di baris wajib: 18.15 (status pending belum teramati) dan bukti Finish Notify 18.17. Kolom I (Signature, JPG/PNG) belum diisi.
+
 Kode `xx` di baris "Any Service" = kode service SNAP: Generate `47`, Query `55`, Notify `56`, Cancel `57`, Refund `58`. Contoh: 18.2 untuk Generate = `4014700`.
 
 | No | Service | Skenario | Diharapkan | Untuk EraPay | Status / cara memicu |
