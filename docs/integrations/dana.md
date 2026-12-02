@@ -200,9 +200,20 @@ Cara memicu yang dipakai skrip (endpoint Gapura). Untuk QRIS core **belum terbuk
 - **Finish Notify**: skrip membuat order dengan URL NOTIFICATION milik DANA (n8n), nominal ajaib `11011.00` (sukses) dan `11012.00` (internal server error), dan untuk expired `validUpTo` = sekarang + 2m15s. Pembayarannya disimulasikan lewat Sandbox Tools: `POST https://dashboard-sandbox.dana.id/merchant-portal-app/api/sandbox-tools/execute` dengan `{"urlEndpoint":"/v1.0/transfer-va/payment.htm","requestBody":{"virtualAccountNo":...}}`. Simulasi bayar **QRIS** lewat Sandbox Tools: **BELUM JELAS**. **Keputusan (Seira, 2 Des 2026):** pembayaran QR dilakukan manual oleh Seira. Runner cukup mencetak `qrContent` (string EMVCo) dan `partnerReferenceNo`, lalu menunggu (polling Query) sampai Seira membayar. Runner tidak perlu mengotomatiskan pembayaran.
 - Tidak ada contoh untuk `X-EXTERNAL-ID` ganda (18.5) maupun Access Token Invalid (18.1).
 
-### Runner UAT (`internal/gateway/dana/uat_test.go`)
+### GUI UAT di panel platform
 
-Tes dengan build tag `danauat`, tidak ikut `go test ./...`. Memakai kredensial `dana`/`sandbox` dari **DB lokal** (`ERAPAY_DATABASE_URL` + `ERAPAY_ENCRYPTION_KEY` dari `.env` root) dan wajib mode `core`. Signing memakai `Adapter.do` yang sama dengan produksi. Header dirusak lewat `http.RoundTripper` setelah ditandatangani, dan body Generate memakai `generatePayload` yang sama dengan `CreatePayment`. Dari `services/api`:
+Panel platform → Gateway → kartu DANA → **Uji UAT QRIS MPM (sandbox)** (`/platform/gateways/dana-uat`, DEWA saja). Langkahnya:
+1. **Jalankan**: skenario otomatis 18.2–18.7, 18.16, 18.19, 18.20.
+2. **Buat QR**: menampilkan gambar QR, teks QR, dan `partnerReferenceNo`.
+3. Dengan QR itu: **Cek pending** (18.15, pindai tanpa bayar), **Cek lunas** (18.17, setelah bayar), **Refund** (18.22 lalu 18.21).
+
+Tiap baris hasil bisa dibuka untuk melihat URL, request, dan respons (bukti untuk kolom E–G). Baris abu-abu sheet ditandai "tidak wajib". Diverifikasi lokal 2 Des 2026: wajib lulus 7/7 untuk langkah otomatis.
+
+Kode: `gateway.UATRunner` (interface opsional, seperti `ConnectionTester`). Implementasinya `dana.Adapter.RunUAT` (`uat.go`), yang menolak jalan selain di host sandbox dengan jalur core. `gwcred.Service.UAT` membangun adapter dari kredensial **sandbox** tersimpan untuk satu panggilan (adapter live tidak disentuh) dan mencatat audit `gateway_credentials.uat`. Endpoint: `POST /v1/platform/gateway-credentials/{gateway}/sandbox/uat` dengan body `{action, ref}`, action `auto|qr|pending|paid|refund`. Server memakai kredensial DANA sandbox milik DB-nya sendiri, jadi untuk uji jalur core jalankan di lokal (server produksi saat ini `gapura`, dan akan ditolak).
+
+### Runner UAT baris perintah (`internal/gateway/dana/uat_test.go`)
+
+Tes dengan build tag `danauat`, tidak ikut `go test ./...`. Memanggil `RunUAT` yang sama dengan GUI. Memakai kredensial `dana`/`sandbox` dari **DB lokal** (`ERAPAY_DATABASE_URL` + `ERAPAY_ENCRYPTION_KEY` dari `.env` root) dan wajib mode `core`. Signing memakai `Adapter.do` yang sama dengan produksi. Header dirusak lewat `http.RoundTripper` setelah ditandatangani, dan body Generate memakai `generatePayload` yang sama dengan `CreatePayment`. Dari `services/api`:
 
 ```bash
 go test -tags danauat -run 'TestUAT$' -v -count=1 -timeout 30m ./internal/gateway/dana/

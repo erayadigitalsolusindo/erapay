@@ -26,6 +26,8 @@ func (d Deps) gwCredErr(w http.ResponseWriter, r *http.Request, err error) bool 
 		writeError(w, r, http.StatusConflict, "ENVIRONMENT_MISMATCH", "this server runs in a different environment; apply it from that environment's server", false)
 	case errors.Is(err, gwcred.ErrIncomplete):
 		writeError(w, r, http.StatusUnprocessableEntity, "CREDENTIALS_INCOMPLETE", "lengkapi semua field wajib dulu", false)
+	case errors.Is(err, gwcred.ErrNoUAT):
+		writeError(w, r, http.StatusUnprocessableEntity, "UAT_UNSUPPORTED", "gateway ini belum punya skenario UAT", false)
 	case errors.Is(err, gwcred.ErrNoFactory):
 		writeError(w, r, http.StatusUnprocessableEntity, "APPLY_UNSUPPORTED", "this gateway cannot be applied live on this server", false)
 	default:
@@ -91,6 +93,23 @@ func (d Deps) platformTestGatewayCreds(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+// platformUATGatewayCreds: POST /v1/platform/gateway-credentials/{gateway}/{env}/uat {action, ref}
+// Runs one action of the gateway's functional-test sheet against its sandbox and returns the evidence per scenario.
+func (d Deps) platformUATGatewayCreds(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Action string `json:"action"`
+		Ref    string `json:"ref"`
+	}
+	if _, ok := decodeStrict(w, r, 4<<10, &in); !ok {
+		return
+	}
+	steps, err := d.GWCreds.UAT(r.Context(), d.gwCredAct(r), in.Action, in.Ref)
+	if !d.gwCredErr(w, r, err) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"steps": steps})
 }
 
 // platformApplyGatewayCreds: POST /v1/platform/gateway-credentials/{gateway}/{env}/apply

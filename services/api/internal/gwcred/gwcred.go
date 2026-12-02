@@ -31,6 +31,8 @@ var (
 	ErrIncomplete = errors.New("gwcred: credentials are incomplete")
 	// ErrNoFactory: no way to build an adapter for this gateway on this server.
 	ErrNoFactory = errors.New("gwcred: gateway cannot be applied live")
+	// ErrNoUAT: the gateway has no functional-test runner.
+	ErrNoUAT = errors.New("gwcred: gateway has no UAT runner")
 )
 
 // ValidationError carries a message that is safe to return to the admin.
@@ -365,6 +367,42 @@ func (s *Service) Test(ctx context.Context, in ActInput) (TestResult, error) {
 		return TestResult{}, err
 	}
 	return res, nil
+}
+
+// UAT runs one action of the gateway's functional-test sheet with the stored SANDBOX credentials, on an adapter
+// built for the call (the live one is not touched). Only sandbox: the scenarios send deliberately broken requests.
+func (s *Service) UAT(ctx context.Context, in ActInput, action, ref string) ([]gateway.UATStep, error) {
+	if in.Environment != "sandbox" {
+		return nil, ErrWrongEnv
+	}
+	fac := s.factories[in.Gateway]
+	if fac == nil {
+		return nil, ErrNoFactory
+	}
+	vals, ok, err := s.Load(ctx, in.Gateway, in.Environment)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, ErrIncomplete
+	}
+	ad, err := fac(vals, in.Environment)
+	if err != nil {
+		return nil, invalid("kredensial sandbox ditolak: %s", err.Error())
+	}
+	r, ok := ad.(gateway.UATRunner)
+	if !ok {
+		return nil, ErrNoUAT
+	}
+	steps, err := r.RunUAT(ctx, action, ref)
+	if err != nil {
+		return nil, invalid("%s", err.Error())
+	}
+	if err := audit.Record(ctx, s.db, audit.Entry{ActorID: in.ActorID, Action: "gateway_credentials.uat", EntityType: "gateway",
+		EntityID: in.Gateway, RequestID: in.RequestID, Metadata: map[string]any{"environment": in.Environment, "action": action}}); err != nil {
+		return nil, err
+	}
+	return steps, nil
 }
 
 // Apply swaps the live adapter for one built from the stored credentials, but only when the

@@ -170,6 +170,28 @@ type ConnectionTester interface {
 	TestConnection(ctx context.Context, accountRef string, deep bool) []ConnectionStep
 }
 
+// UATStep is one scenario of a gateway's functional-test sheet, run against its sandbox, with the raw
+// exchange as evidence. QR and Ref are set by the step that makes a QR to be paid by hand.
+type UATStep struct {
+	No       string `json:"no"`
+	Name     string `json:"name"`
+	Optional bool   `json:"optional"` // greyed out in the sheet: not mandatory
+	Expected string `json:"expected"`
+	Got      string `json:"got"`
+	OK       bool   `json:"ok"`
+	URL      string `json:"url"`
+	Request  string `json:"request"`
+	Response string `json:"response"`
+	QR       string `json:"qr,omitempty"`
+	Ref      string `json:"ref,omitempty"`
+}
+
+// UATRunner is implemented by adapters that can replay their gateway's functional-test sheet. It must refuse to
+// run against anything but the gateway's sandbox host. ref is the partner reference of an earlier "qr" step.
+type UATRunner interface {
+	RunUAT(ctx context.Context, action, ref string) ([]UATStep, error)
+}
+
 // ErrInvalidSignature: the notification is not authentic. Callers answer 4xx and change nothing.
 var ErrInvalidSignature = errors.New("gateway: invalid webhook signature")
 

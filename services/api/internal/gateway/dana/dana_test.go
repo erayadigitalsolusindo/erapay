@@ -688,3 +688,24 @@ func TestGetPaymentNotFoundCoreFollowsExpiry(t *testing.T) {
 		}
 	}
 }
+
+// RunUAT sends deliberately broken requests, so it must never reach anything but the sandbox in core mode.
+func TestRunUATSandboxCoreOnly(t *testing.T) {
+	called := false
+	a := newAdapter(t, func(w http.ResponseWriter, r *http.Request) { called = true })
+	if _, err := a.RunUAT(context.Background(), "auto", ""); err == nil || called {
+		t.Fatalf("non-sandbox host: err=%v called=%v", err, called)
+	}
+	g, err := New(Config{BaseURL: SandboxURL, MerchantID: "M1", ClientID: "C1", StoreID: "S1", PrivateKeyPEM: privPEM(merchantKey),
+		Mode: ModeGapura, MCC: "5814", CallbackURL: "https://x.test/n", ReturnURL: "https://x.test/r"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.RunUAT(context.Background(), "auto", ""); err == nil {
+		t.Fatal("gapura mode must be refused")
+	}
+	s, _ := New(Config{BaseURL: SandboxURL, MerchantID: "M1", ClientID: "C1", StoreID: "S1", PrivateKeyPEM: privPEM(merchantKey)})
+	if _, err := s.RunUAT(context.Background(), "refund", "not-a-ref"); err == nil {
+		t.Fatal("a malformed reference must be refused before any call")
+	}
+}

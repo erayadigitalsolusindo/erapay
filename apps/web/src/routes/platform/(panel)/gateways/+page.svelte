@@ -200,6 +200,11 @@
 						{@render chev()}
 					</summary>
 					<div class="space-y-2 border-t border-ink/10 bg-ink/[.02] p-3 sm:p-4">
+						{#if g.gateway === 'dana'}
+							<a href="/platform/gateways/dana-uat" class="flex items-center justify-between rounded-xl border border-merah/30 bg-merah/5 px-4 py-2.5 text-xs font-bold text-merah transition hover:bg-merah/10">
+								Uji UAT QRIS MPM (sandbox) <span aria-hidden="true">→</span>
+							</a>
+						{/if}
 						{#each g.environments as e (e.environment)}
 							{@const key = keyOf(g, e)}
 							{@const mine = fm?.key === key}

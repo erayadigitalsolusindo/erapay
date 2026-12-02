@@ -303,6 +303,7 @@ func (d Deps) mountPlatform(r chi.Router) {
 				r.Put("/gateway-credentials/{gateway}/{env}", d.platformSetGatewayCreds)
 				r.Post("/gateway-credentials/{gateway}/{env}/test", d.platformTestGatewayCreds)
 				r.Post("/gateway-credentials/{gateway}/{env}/apply", d.platformApplyGatewayCreds)
+				r.Post("/gateway-credentials/{gateway}/{env}/uat", d.platformUATGatewayCreds)
 			}
 			// Jalur pembayaran: gateway mana yang menerima transaksi baru.
 			if d.Routing != nil {
