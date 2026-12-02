@@ -37,25 +37,19 @@ const EXPLAIN: Record<string, string> = {
 	'TC-58-N': 'Refund Rp2.000 atas transaksi Rp1.000 (melebihi nominal), sebelum refund penuh.'
 };
 
-// Self-contained: each names the sheet row and what it is, so the reader needs no other document.
-// Sheet rows 18.1 to 18.5 ("Any Service"), run against Generate QR (47).
+// Mandatory "Any Service" sheet rows, run against Generate QR (47). Grey rows 18.1 and 18.5 are not filled in the sheet.
 const GENERAL: { no: string; name: string; how: string }[] = [
-	{ no: '18.1', name: 'Access Token Invalid', how: 'Tidak dapat dipicu: jalur QRIS core memakai signature RSA (asimetris) tanpa access token B2B. Diusulkan N/A.' },
 	{ no: '18.2', name: 'Unauthorized Signature', how: 'Generate QR dengan X-SIGNATURE diganti nilai yang tidak valid.' },
 	{ no: '18.3', name: 'Missing Mandatory Field', how: 'Generate QR dengan header X-TIMESTAMP kosong.' },
-	{ no: '18.4', name: 'Invalid Field Format', how: 'Generate QR dengan amount.value "1000" (tanpa 2 desimal).' },
-	{ no: '18.5', name: 'Conflict (X-EXTERNAL-ID sama)', how: 'Dua Generate QR di hari yang sama dengan X-EXTERNAL-ID yang sama; yang dinilai request kedua.' }
+	{ no: '18.4', name: 'Invalid Field Format', how: 'Generate QR dengan amount.value "1000" (tanpa 2 desimal).' }
 ];
 
+// Only rows EraPay fills in the sheet (grey rows are not filled, so they get no question) plus EraPay's own extra cases.
 const QUESTIONS = [
-	'Baris 18.5 (Conflict, X-EXTERNAL-ID yang sama dikirim dua kali di hari yang sama, harap 4094700): sandbox tetap menjawab 2004700 untuk request kedua. Bagaimana cara memicu 4094700 di sandbox QRIS core?',
-	'Baris 18.1 (Access Token Invalid, harap 4014701): jalur QRIS core memakai signature RSA tanpa access token B2B, jadi tidak bisa dipicu. Boleh diisi N/A?',
-	'Baris 18.8, 18.9 (Decode QR), 18.10, 18.11 (Payment Redirect), 18.12 (Apply OTT), 18.13, 18.14 (Payment Host to Host): ini API sisi issuer. Sandbox meminta Authorization-Customer untuk Decode dan Apply OTT, dan tidak melayani Payment Host to Host (lihat TC-48, TC-49, TC-50). Boleh diisi N/A untuk merchant acquirer?',
-	'Baris 18.7 (Invalid Merchant, harap 4044708): 4044708 muncul bila storeId tidak terdaftar, sedangkan merchantId salah dijawab 4004701 "Merchant Not Valid". Pemicu mana yang benar?',
-	'Baris 18.17 dan 18.18 (Payment Notification): URL callback mana yang terdaftar untuk sandbox QRIS core, dan apakah callback merchant juga diuji dengan kasus negatif?',
-	'Baris 18.22 (Refund In Progress): sheet menulis 2027800, sedangkan sandbox menjawab 2025800. Apakah kode yang benar 2025800?',
-	'TC-57-N (cancel partnerReferenceNo yang tidak pernah dibuat): sandbox menjawab 2005700 Successful. Apakah ini perilaku sandbox saja, dan bagaimana di produksi?',
-	'TC-58-N (refund melebihi nominal transaksi): sandbox menjawab 4035802 "Exceeds Transaction Amount Limit", bukan 4045813 Invalid Amount (tabel ASPI). Apakah 4035802 kode resmi DANA untuk kasus ini?'
+	'Baris 18.17 (Payment Notification, wajib): URL callback mana yang terdaftar untuk sandbox QRIS core? Bukti notifikasi dari DANA ke callback EraPay belum kami terima; status lunas saat ini dibuktikan lewat Query. Apakah callback merchant juga diuji dengan kasus negatif?',
+	'Baris 18.7 (Invalid Merchant, wajib, sudah lulus): 4044708 muncul bila storeId tidak terdaftar, sedangkan merchantId salah dijawab 4004701 "Merchant Not Valid". Apakah storeId pemicu yang dimaksud?',
+	'TC-57-N (kasus tambahan, cancel partnerReferenceNo yang tidak pernah dibuat): sandbox menjawab 2005700 Successful. Apakah ini perilaku sandbox saja, dan bagaimana di produksi?',
+	'TC-58-N (kasus tambahan, refund melebihi nominal transaksi): sandbox menjawab 4035802 "Exceeds Transaction Amount Limit", bukan 4045813 Invalid Amount (tabel ASPI). Apakah 4035802 kode resmi DANA untuk kasus ini?'
 ];
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -87,7 +81,7 @@ export function lampiranHTML(results: Record<string, UATStep>, printedAt: Date):
 	).join('');
 	const general = GENERAL.map((g) => {
 		const s = results[g.no];
-		const st = !s ? (g.no === '18.1' ? 'N/A' : 'Belum dijalankan') : s.ok ? 'Lulus' : 'Tidak sesuai';
+		const st = !s ? 'Belum dijalankan' : s.ok ? 'Lulus' : 'Tidak sesuai';
 		const cls = !s ? 'none' : s.ok ? 'ok' : 'bad';
 		const ev = s
 			? `<table class="kv"><tr><th>Diharapkan</th><td class="mono">${esc(s.expected)}</td></tr><tr><th>Didapat</th><td class="mono">${esc(s.got || '—')}</td></tr><tr><th>URL</th><td class="mono">${esc(s.url)}</td></tr></table><p class="lbl">Request</p><pre>${esc(s.request)}</pre><p class="lbl">Response</p><pre>${esc(s.response)}</pre>`
@@ -111,7 +105,7 @@ ol{padding-left:18px}li{margin:3px 0}
 <p class="muted"><b>Penomoran.</b> Nomor 18.1 sampai 18.22 adalah nomor baris di sheet "Skenario Functional Test - QRIS MPM (New)" dari DANA. Nomor TC-xx-P (positif) dan TC-xx-N (negatif) adalah kasus tambahan EraPay supaya setiap API ASPI punya 1 positif dan 1 negatif; xx = kode service (ASPI untuk 48–50, DANA untuk 56–58).</p>
 <h2>Ringkasan</h2><table><thead><tr><th>API (kode ASPI)</th><th>Baris sheet</th><th>Positif</th><th>Negatif</th></tr></thead><tbody>${rows}</tbody></table>
 ${sections}
-<section><h2>Skenario umum (baris 18.1, 18.2, 18.3, 18.4, 18.5)</h2><p class="muted">Baris "Any Service" di sheet, dijalankan terhadap Generate QR (47).</p>${general}</section>
+<section><h2>Skenario umum (baris 18.2, 18.3, 18.4)</h2><p class="muted">Baris "Any Service" di sheet, dijalankan terhadap Generate QR (47).</p>${general}</section>
 <h2>Pertanyaan untuk Tim IT DANA</h2><ol>${QUESTIONS.map((q) => `<li>${esc(q)}</li>`).join('')}</ol>
 <script>addEventListener('load',()=>setTimeout(()=>print(),300))</script>
 </body></html>`;

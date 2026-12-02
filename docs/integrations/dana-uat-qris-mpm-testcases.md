@@ -253,10 +253,9 @@ Dijalankan terhadap Generate (47):
 
 ## Pertanyaan untuk Tim IT DANA
 
-1. 18.5: bagaimana memicu `4094700` (X-EXTERNAL-ID ganda) di sandbox QRIS core?
-2. 18.1 dan 18.8–18.14 (Decode, Apply OTT, Payment H2H): sandbox meminta `Authorization-Customer` (48, 49) atau tidak melayani path (50). Boleh diisi N/A untuk merchant acquirer?
-3. 18.7: pemicu Invalid Merchant yang benar (`storeId` atau `merchantId`)?
-4. Payment Notification: URL callback mana yang terdaftar untuk sandbox QRIS core, dan apakah callback merchant diuji dengan kasus negatif?
-5. 18.22: apakah kode yang benar `2025800`?
-6. TC-57-N: cancel untuk referensi yang tidak pernah ada dijawab `2005700`. Apakah ini perilaku sandbox saja?
-7. TC-58-N: refund melebihi nominal dijawab `4035802`, bukan `4045813` (ASPI). Apakah `4035802` kode resmi DANA untuk kasus ini?
+Hanya untuk baris yang diisi di sheet (wajib) dan kasus tambahan EraPay. Baris abu-abu (18.1, 18.5, 18.8 s.d. 18.14, 18.18, 18.20, 18.22) tidak diisi di sheet, jadi tidak ditanyakan (keputusan Seira, 2 Des 2026).
+
+1. Baris 18.17 (Payment Notification, wajib): URL callback mana yang terdaftar untuk sandbox QRIS core? Bukti notifikasi dari DANA ke callback EraPay belum diterima; status lunas saat ini dibuktikan lewat Query. Apakah callback merchant juga diuji dengan kasus negatif?
+2. Baris 18.7 (Invalid Merchant, wajib, sudah lulus): `4044708` muncul bila `storeId` tidak terdaftar, sedangkan `merchantId` salah dijawab `4004701`. Apakah `storeId` pemicu yang dimaksud?
+3. TC-57-N: cancel untuk referensi yang tidak pernah ada dijawab `2005700`. Apakah ini perilaku sandbox saja?
+4. TC-58-N: refund melebihi nominal dijawab `4035802`, bukan `4045813` (ASPI). Apakah `4035802` kode resmi DANA untuk kasus ini?
