@@ -1,6 +1,7 @@
 <script lang="ts">
 	import '../../../app.css';
 	import { page } from '$app/state';
+	import { afterNavigate } from '$app/navigation';
 	import { createI18n, setI18n, getI18n } from '../../../lib/i18n/i18n.svelte';
 	import Logo from '../../../lib/components/auth/Logo.svelte';
 	import type { Key } from '../../../lib/i18n/messages';
@@ -45,7 +46,13 @@
 	);
 	const nama = $derived(data.user.email.split('@')[0]);
 	const inisial = $derived(nama.slice(0, 2).toUpperCase());
+
+	// HP: sidebar jadi laci dari kiri; tutup setelah pindah halaman.
+	let open = $state(false);
+	afterNavigate(() => (open = false));
 </script>
+
+<svelte:window onkeydown={(e) => e.key === 'Escape' && (open = false)} />
 
 <svelte:head>
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -57,9 +64,24 @@
 </svelte:head>
 
 <div data-theme={data.theme} class="adm flex min-h-screen flex-col bg-page font-sans text-ink antialiased lg:flex-row">
-	<!-- Sidebar: sticky di layar lebar, bar horizontal yang bisa digeser di HP -->
-	<aside class="z-20 flex shrink-0 flex-col bg-merah-gelap text-white lg:sticky lg:top-0 lg:h-screen lg:w-52">
-		<div class="flex items-center gap-2 border-b border-dashed border-white/15 px-3 py-2 lg:py-3">
+	<!-- HP: bar atas dengan tombol buka laci menu -->
+	<header class="sticky top-0 z-20 flex items-center gap-2 bg-merah-gelap px-3 py-2 text-white lg:hidden">
+		<button type="button" onclick={() => (open = true)} aria-label={t('pf.menu')} aria-expanded={open} class="grid size-9 place-items-center rounded-md hover:bg-white/10">
+			<svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+		</button>
+		<span class="grid shrink-0 place-items-center rounded-md bg-white/95 px-1.5 py-0.5"><Logo class="h-6" /></span>
+		<span class="truncate text-xs font-extrabold tracking-wide">{t('pf.brand')}</span>
+	</header>
+
+	{#if open}
+		<button type="button" aria-label={t('pf.menu')} onclick={() => (open = false)} class="fixed inset-0 z-30 bg-black/50 lg:hidden"></button>
+	{/if}
+
+	<!-- Sidebar: sticky di layar lebar, laci dari kiri di HP -->
+	<aside
+		class="fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col bg-merah-gelap text-white transition-[transform,visibility] duration-200 lg:visible lg:sticky lg:top-0 lg:z-20 lg:h-screen lg:w-52 lg:translate-x-0 {open ? 'translate-x-0' : 'invisible -translate-x-full'}"
+	>
+		<div class="flex items-center gap-2 border-b border-dashed border-white/15 px-3 py-3">
 			<span class="grid shrink-0 place-items-center rounded-md bg-white/95 px-1.5 py-0.5"><Logo class="h-6" /></span>
 			<div class="min-w-0 leading-tight">
 				<div class="truncate text-xs font-extrabold tracking-wide">{t('pf.brand')}</div>
@@ -67,7 +89,7 @@
 			</div>
 		</div>
 
-		<nav class="flex gap-0.5 overflow-x-auto px-2 py-2 lg:flex-1 lg:flex-col lg:overflow-y-auto lg:overflow-x-visible lg:pb-0" aria-label={t('pf.menu')}>
+		<nav class="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 pt-2" aria-label={t('pf.menu')}>
 			{#each items as n (n.href)}
 				<a
 					href={n.href}
@@ -80,7 +102,7 @@
 			{/each}
 		</nav>
 
-		<div class="hidden border-t border-dashed border-white/15 p-2.5 lg:block">
+		<div class="border-t border-dashed border-white/15 p-2.5">
 			<div class="flex items-center gap-3">
 				<span class="grid size-7 shrink-0 place-items-center rounded bg-merah text-[11px] font-bold text-white">{inisial}</span>
 				<span class="min-w-0 leading-tight">
@@ -96,15 +118,6 @@
 					</button>
 				</form>
 			</div>
-		</div>
-
-		<!-- HP: akun dan keluar ikut di bar atas supaya tidak hilang -->
-		<div class="flex items-center justify-between gap-2 border-t border-white/10 px-4 py-2 lg:hidden">
-			<span class="truncate text-[11px] text-white/70">{data.user.email}</span>
-			<LangSwitch btnClass="size-8 shrink-0 rounded-full border border-white/20 text-white/80 hover:bg-white/10" badgeClass="bg-emas text-merah-gelap" />
-			<form method="POST" action="/platform/logout">
-				<button type="submit" class="rounded-full border border-white/20 px-3 py-1.5 text-[11px] font-bold text-white/80">{t('hdr.logout')}</button>
-			</form>
 		</div>
 	</aside>
 

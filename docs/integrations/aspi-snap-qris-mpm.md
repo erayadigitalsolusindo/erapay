@@ -1,6 +1,6 @@
 # ASPI SNAP: QR MPM (standar acuan)
 
-Sumber: SNAP Developer Site ASPI, `https://apidevportal.aspi-indonesia.or.id/api-services/transfer-kredit/mpm#/` (tab Overview, Guides, Code Snippets, Response Code, dan 2 sequence diagram; dibaca 2 Des 2026). Tab "Aplikasi Pengujian" butuh akun (belum dibaca).
+Sumber: SNAP Developer Site ASPI, `https://apidevportal.aspi-indonesia.or.id/api-services/transfer-kredit/mpm#/` (tab Overview, Guides, Code Snippets, Response Code, dan 2 sequence diagram; dibaca 2 Des 2026). Tab "Aplikasi Pengujian" butuh akun; isinya di bagian Aplikasi Pengujian di bawah.
 
 Ini **standar**, bukan adapter. Tiap PJP (DANA, BRI, DOKU) memakai path dan service code SNAP ini dengan variasinya sendiri (prefix path, sufiks `.htm`, versi `v1.1`, service code berbeda). Dokumen gateway (`dana.md`, `bri.md`, `doku.md`) tetap yang berlaku untuk masing-masing; dokumen ini dipakai untuk membandingkan dan untuk uji ASPI (developer site test).
 
@@ -145,9 +145,27 @@ Format `responseCode` = HTTP status (3) + service code (2) + case code (2). Cont
 
 - **DANA** (`dana.md`): path pakai sufiks `.htm` (`/v1.0/qr/qr-mpm-generate.htm`). Sheet UAT DANA memakai service code Query `55`, Notify `56`, Cancel `57`, Refund `58`, bukan `51`/`52`/`77`/`78` seperti standar ASPI ini. Ikuti DANA untuk adapter DANA.
 - **BRI** (`bri.md`): prefix `/snap`, versi `v1.1` (`/snap/v1.1/qr/qr-mpm-generate`).
-- **DOKU** (`doku.md`): go-live KD SNAP butuh developer site test via portal ASPI; tab "Aplikasi Pengujian" di portal ini (butuh sign up) kemungkinan tempatnya. Belum diverifikasi.
+- **DOKU** (`doku.md`): go-live KD SNAP butuh developer site test via portal ASPI; tab "Aplikasi Pengujian" di portal ini kemungkinan tempatnya (kriteria lulus belum diverifikasi).
+
+## Aplikasi Pengujian (sandbox ASPI, dibaca 2 Des 2026 dengan akun EraPay)
+
+Diminta **DANA** sebagai langkah setelah UAT QRIS MPM sandbox DANA (2 Des 2026). Sandbox ini milik ASPI dan memakai path serta service code **standar** (47/51/52/77/78, tanpa `.htm`), bukan varian DANA (55–58). Hasil uji DANA sendiri ada di `dana.md` dan `dana-uat-qris-mpm-testcases.md`.
+
+- Akun portal: aplikasi uji **EraPay** sudah `active`, berlaku sampai 18 Mei 2027 (menu Request Aplikasi Pengujian, ada tombol Request Extend). Client Id, Client Secret, Public Key, dan Private Key tampil di halaman itu. **Jangan salin ke repo**; kalau dipakai, simpan sebagai env.
+- Bentuknya Swagger "Try it out" ke host sandbox `https://apidevportal.aspi-indonesia.or.id:44310`, path `/api/v1.0/qr/<nama>` (8 API MPM di atas). Nilai sandbox: `merchantId` = `merch00001`.
+- Header transaksi: `X-PARTNER-ID` = Client Id; `Authorization` = Bearer token B2B; `X-TIMESTAMP`, `X-SIGNATURE`, `X-EXTERNAL-ID`, `CHANNEL-ID` wajib.
+- Token dan tanda tangan (API Services → Keamanan → Aplikasi Pengujian):
+  1. `POST /api/v1.0/utilities/signature-auth` (header `X-TIMESTAMP`, `X-CLIENT-KEY` = Client Id, `Private_Key`) → signature untuk minta token.
+  2. `POST /api/v1.0/access-token/b2b` body `{"grantType":"client_credentials"}` (header `X-CLIENT-KEY`, `X-TIMESTAMP`, `X-SIGNATURE` dari langkah 1) → access token.
+  3. `POST /api/v1.0/utilities/signature-service` (header `X-TIMESTAMP`, `X-CLIENT-SECRET`, `HttpMethod`, `EndpoinUrl`, `AccessToken`, body = body transaksi) → `X-SIGNATURE` untuk API transaksi.
+  4. Token B2B2C (`/api/v1.0/access-token/b2b2c`) hanya untuk use case konsumen; nilai sandbox `authCode` = `a6975f82-d00a-4ddc-9633-087fefb6275e`.
+- **Client Simulator** (menu akun): portal mengirim request ke URI yang kita isi (header SNAP lengkap). Dipakai untuk menguji endpoint yang *kita* layani, mis. Payment Notification (52). Riwayatnya di Client Simulator Activity; riwayat Try it out di Aktivitas Aplikasi Pengujian.
+
+### Hasil uji (2 Des 2026, 16.47 WIB)
+
+Runner `TestASPI` (`services/api/internal/gateway/dana/aspi_uat_test.go`, kunci `ASPI_*` dari `.env`): **16/16 lulus**. Token B2B `2007300`. Positif: 47–52, 77, 78 semua `200xx00`. Negatif (X-SIGNATURE dirusak): semua `401xx00` "Unauthorized. Invalid Signature". Sandbox ini mock: respons tidak konsisten antar API (mis. Query menjawab nominal 50000.00 untuk QR 1000.00), jadi yang diuji hanya format, header, dan tanda tangan. Semua panggilan tercatat di Aktivitas Aplikasi Pengujian (halaman View lambat, kadang tampil kosong; muat ulang). Lampiran untuk DANA: `lampiran/aspi-qris-mpm-erapay-20261202.pdf`, berisi rincian per test case plus screenshot View portal apa adanya (keputusan Seira: tanpa blur; token sandbox sudah kedaluwarsa, signature sekali pakai, client id ikut terlihat).
 
 ## Belum diketahui
 
-- Isi tab "Aplikasi Pengujian" (butuh akun portal ASPI).
-- Aturan tanda tangan, token B2B, dan verifikasi notifikasi tidak ada di halaman ini; ada di halaman umum SNAP (belum dibaca).
+- Apa yang DANA minta sebagai bukti uji portal ASPI (cukup riwayat di Aktivitas Aplikasi Pengujian, screenshot, atau laporan) dan API mana yang wajib.
+- Endpoint notifikasi bergaya ASPI di EraPay untuk Client Simulator: belum ada; notify saat ini per gateway (DANA/DOKU/BRI).

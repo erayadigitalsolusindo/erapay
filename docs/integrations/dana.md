@@ -202,6 +202,8 @@ Cara memicu yang dipakai skrip (endpoint Gapura). Untuk QRIS core **belum terbuk
 
 Test case positif/negatif per API (format ASPI, untuk diserahkan ke Tim IT DANA): `dana-uat-qris-mpm-testcases.md`.
 
+Langkah berikutnya dari DANA (2 Des 2026): uji QRIS MPM di portal ASPI (`apidevportal.aspi-indonesia.or.id`, Transfer Kredit → MPM → Aplikasi Pengujian). Akun dan aplikasi uji EraPay sudah aktif; alur token/signature dan isi portal ada di `aspi-snap-qris-mpm.md`.
+
 ### GUI UAT di panel platform
 
 Panel platform → Gateway → kartu DANA → **Uji UAT QRIS MPM (sandbox)** (`/platform/gateways/dana-uat`, DEWA saja). Langkahnya:
