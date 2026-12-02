@@ -208,7 +208,7 @@ go test -tags danauat -run 'TestUAT$' -v -count=1 -timeout 30m ./internal/gatewa
 
 `DANA_UAT_PAY=1` menambah 18.17, 18.22, 18.21. Runner mencetak `qrContent` + `partnerReferenceNo`, menunggu maks 10 menit sampai dibayar manual (Query `00`), lalu refund `225800.00` (in progress) dan refund penuh. `DANA_UAT_OUT` = folder bukti (bawaan: folder temp baru). Isinya satu file `.md` per run dengan URL, header, body, dan respons per skenario untuk kolom E–H. Private key tidak pernah ditulis.
 
-**Hasil run 2 Des 2026 (tanpa bayar):**
+**Hasil run 2 Des 2026** (run berbayar 12.35 WIB, QR dibayar manual oleh Seira dari saldo DANA sandbox):
 
 | No | Hasil | Catatan |
 |---|---|---|
@@ -218,17 +218,20 @@ go test -tags danauat -run 'TestUAT$' -v -count=1 -timeout 30m ./internal/gatewa
 | 18.5 | **FAIL** `2004700` | Sandbox tidak menolak `X-EXTERNAL-ID` ganda, bahkan untuk request identik. Tanyakan DANA cara memicunya. |
 | 18.6 | PASS `2004700` | |
 | 18.7 | PASS `4044708` | Dipicu `storeId` tak dikenal. `merchantId` salah justru `4004701 "Merchant Not Valid"`, `merchantId` pendek `5004701`. |
-| 18.15 | **FAIL** `4045501` | QR belum dipindai tidak dikenal Query (sudah diketahui). |
+| 18.15 | **FAIL** `4045501` | QR belum dipindai tidak dikenal Query. Order DANA baru dibuat saat QR dipindai: `createdTime` = waktu pindai, bukan waktu Generate. Pada run berbayar `expiryTime` = `createdTime` + kurang lebih 7,5 menit (tanpa `validityPeriod`). |
 | 18.16 | PASS `4045501` | |
 | 18.19 | PASS `2005700` | Cancel QR belum dibayar |
 | 18.20 | PASS `2025700` | ref ajaib `2025700` |
-| 18.17, 18.21, 18.22 | belum | perlu `DANA_UAT_PAY=1` dan bayar manual |
+| 18.17 | PASS status `00` | Query setelah bayar: `2005500`, `payMethod BALANCE`, `paidTime` terisi. Bukti Finish Notify-nya sendiri **belum diambil**: di mode core notify dikirim ke URL yang terdaftar di dasbor DANA, cek capture webhook di server itu. |
+| 18.22 | PASS `2025800` | refund `225800.00` (nominal ajaib) pada order yang dibayar |
+| 18.21 | PASS `2005800` | refund penuh Rp1.000, respons memuat `refundNo` dan `refundTime` |
+| 18.18 | belum | Notify gagal/expired. Butuh QR yang dipindai lalu dibiarkan kedaluwarsa, dan bukti notify di server. |
 
 ### Rencana session berikutnya (urut)
 
 0. Uji dari lokal (`.env`, DB lokal, kredensial sandbox `core`). Untuk 18.17/18.18: isi `dana_public_key` lokal dan tentukan cara DANA menjangkau callback (tunnel, atau jalankan di server produksi dengan jalur `core`).
 1. ~~Baca `dana-id/uat-script`~~ (selesai, lihat di atas: tidak ada modul QRIS core, runner sendiri diperlukan).
-2. ~~Runner~~ (selesai, lihat "Runner UAT" di atas). Berikutnya: jalankan dengan `DANA_UAT_PAY=1` (Seira membayar QR), cek Finish Notify di capture webhook server, dan coba 18.15 dengan Query setelah QR dipindai tapi belum dibayar. Rencana semula: tes Go di paket `dana` dengan build tag, memakai `stringToSign`/`sign` internal untuk merusak signature, mengosongkan `X-TIMESTAMP`, mengirim amount tanpa desimal, dan mengulang `X-EXTERNAL-ID`. Keluaran: URL, request, response per nomor skenario untuk ditempel ke kolom E–H (tanpa private key; `X-SIGNATURE` boleh karena sekali pakai).
+2. ~~Runner~~ (selesai, lihat "Runner UAT" di atas). Run berbayar juga selesai (18.17, 18.21, 18.22 PASS). Berikutnya: ambil bukti Finish Notify (18.17) dari capture webhook server, siapkan 18.18 (QR dipindai lalu kedaluwarsa), dan coba 18.15 dengan Query setelah QR dipindai tapi belum dibayar. Rencana semula: tes Go di paket `dana` dengan build tag, memakai `stringToSign`/`sign` internal untuk merusak signature, mengosongkan `X-TIMESTAMP`, mengirim amount tanpa desimal, dan mengulang `X-EXTERNAL-ID`. Keluaran: URL, request, response per nomor skenario untuk ditempel ke kolom E–H (tanpa private key; `X-SIGNATURE` boleh karena sekali pakai).
 3. Cancel dan Refund di adapter (SNAP 57 dan 58) sesuai bagian "Cancel dan Refund" di atas, lalu coba pemicu `2025700`/`225800.00`. Tetap tidak diiklankan di `Capabilities` sampai lolos sandbox. Refund adalah perubahan finansial: wajib uji idempotency (`partnerRefundNo`) dan concurrency (AGENTS.md).
 4. Tanyakan DANA: 18.1 (access token), 18.8–18.14 (N/A?), 18.15 (query pending untuk QR core), arti kolom `Signature`, apakah callback kita diuji dengan kasus negatif, dan apakah QRIS core punya daftar Mandatory API Testing di portal.
 5. Bila callback diuji negatif: balasan SNAP khusus DANA untuk signature salah/field salah/`X-EXTERNAL-ID` ganda, lewat adapter (seperti `WebhookAck`), tanpa mengubah perilaku gateway lain.
