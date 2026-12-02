@@ -162,7 +162,10 @@
 				<h2 id="uat-api" class="text-sm font-extrabold">Test case per API ASPI</h2>
 				<p class="muted text-[11px]">1 positif dan 1 negatif per API QR MPM (Aplikasi Pengujian ASPI), untuk Tim IT DANA. Terisi dari hasil di bawah.</p>
 			</div>
-			<button type="button" onclick={printLampiran} disabled={!rows.length} class="rounded-full bg-merah px-4 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-merah-tua disabled:opacity-50">Unduh lampiran (PDF)</button>
+			<div class="flex flex-wrap gap-2">
+				<a href="/platform/gateways/dana-uat/sheet" download title="Template asli Skenario Functional Test - QRIS MPM (New) dari DANA" class="rounded-full border border-merah/40 bg-merah/10 px-4 py-1.5 text-xs font-bold text-merah transition hover:bg-merah/20">Unduh Excel dari DANA</a>
+				<button type="button" onclick={printLampiran} disabled={!rows.length} class="rounded-full bg-merah px-4 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-merah-tua disabled:opacity-50">Unduh lampiran (PDF)</button>
+			</div>
 		</div>
 		<div class="mt-3 overflow-x-auto">
 			<table class="w-full text-left text-xs">

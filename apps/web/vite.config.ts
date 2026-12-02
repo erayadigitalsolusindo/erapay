@@ -10,5 +10,7 @@ const trustedOrigins = ['https://erapay.erayadigital.co.id'];
 
 export default defineConfig({
 	plugins: [tailwindcss(), sveltekit({ adapter: adapter(), csrf: { trustedOrigins } })],
+	// Template Excel UAT (lib/server/dana) diimpor ?inline di endpoint server.
+	assetsInclude: ['**/*.xlsx'],
 	test: { include: ['tests/**/*.test.ts', 'src/**/*.test.ts'] }
 });
