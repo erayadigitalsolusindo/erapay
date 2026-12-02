@@ -3,6 +3,8 @@
 	import Combobox from '../../../lib/components/Combobox.svelte';
 	import StateBadge from '../../../lib/components/StateBadge.svelte';
 	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
+	import { formatIDR } from '../../../lib/utils/money';
 	import { API_HOST } from '../../../lib/utils/apiHost';
 	import { getI18n } from '../../../lib/i18n/i18n.svelte';
 
@@ -36,8 +38,18 @@
 		accountError?: 'qris' | 'packages' | 'secret';
 		unavailable?: boolean;
 		qgTest?: { ok: boolean; steps: { name: string; ok: boolean }[] };
+		topupError?: boolean;
+		sent?: boolean;
+		sentQris?: boolean;
 	};
 	const qgForm = $derived(form as QGForm | null);
+	// Top-up QRIS yang masih menunggu bayar: segarkan tiap 5 detik agar saldo naik begitu pembayaran masuk.
+	const waiting = $derived(data.qgTopups.some((x) => x.method === 'qris' && x.status === 'requested'));
+	$effect(() => {
+		if (!waiting) return;
+		const id = setInterval(() => void invalidateAll(), 5000);
+		return () => clearInterval(id);
+	});
 	let qrisText = $state('');
 	let decodeFail = $state(false);
 	let pkgText = $state('');
@@ -118,7 +130,7 @@ v1 = HMAC_SHA256(secret, "<t>." + raw_body)`;
 	{#if data.canHooks}
 		<button type="button" role="tab" aria-selected={tab === 'webhooks'} class="tab" class:on={tab === 'webhooks'} onclick={() => (tab = 'webhooks')}>↯ Webhook</button>
 	{/if}
-	{#if data.qgAccount}
+	{#if data.canQG}
 		<button type="button" role="tab" aria-selected={tab === 'qrisgate'} class="tab" class:on={tab === 'qrisgate'} onclick={() => (tab = 'qrisgate')}>▦ QRISGate</button>
 	{/if}
 </div>
@@ -335,6 +347,10 @@ v1 = HMAC_SHA256(secret, "<t>." + raw_body)`;
 	</div>
 {/if}
 
+{#if tab === 'qrisgate' && data.canQG}
+	<p class="mb-5 rounded-xl border border-emas/60 bg-emas/10 px-4 py-3 text-xs font-semibold" role="note">💬 {t('qg.contact')}</p>
+{/if}
+
 {#if tab === 'qrisgate' && data.qgAccount}
 	{#if qgForm?.newSecret}
 		{@render secretBox('qgsecret', t('qg.sec.created'), t('qg.sec.warn'), qgForm.newSecret)}
@@ -348,8 +364,28 @@ v1 = HMAC_SHA256(secret, "<t>." + raw_body)`;
 	<section class="card mb-5 p-5" role="status">
 		<p class="text-sm font-bold">{t(`qg.acc.${qgState}` as const)}</p>
 		<p class="muted mt-1 text-xs">{t(`qg.acc.${qgState}.note` as const)}</p>
+		<p class="mt-2 text-xs font-semibold">{data.qgFee > 0 ? t('qg.fee.some').replace('{amount}', formatIDR(data.qgFee)) : t('qg.fee.zero')}</p>
 	</section>
 	<p class="muted mb-4 text-xs">{t('qg.acc.help')}</p>
+
+	<div class="mb-5 grid gap-5 md:grid-cols-2">
+		<section class="card p-5">
+			<h2 class="text-sm font-bold">{t('qg.how.title')}</h2>
+			<ol class="mt-2 list-decimal space-y-1 pl-5 text-xs">
+				<li>{t('qg.how.1')}</li>
+				<li>{t('qg.how.2')}</li>
+				<li>{t('qg.how.3')}</li>
+			</ol>
+		</section>
+		<section class="card p-5">
+			<h2 class="text-sm font-bold">{t('qg.diff.title')}</h2>
+			<ul class="mt-2 list-disc space-y-1 pl-5 text-xs">
+				<li>{t('qg.diff.1')}</li>
+				<li>{t('qg.diff.2')}</li>
+				<li>{t('qg.diff.3')}</li>
+			</ul>
+		</section>
+	</div>
 
 	<!-- 1. QRIS statis -->
 	<section class="card mb-5 p-5">
@@ -430,6 +466,28 @@ v1 = HMAC_SHA256(secret, "<t>." + raw_body)`;
 		{/if}
 	</section>
 
+	<!-- Aplikasi Listener (APK) -->
+	{#if data.qgListener}
+		<section class="card mb-5 p-5">
+			<h2 class="text-sm font-bold">{t('qg.apk.title')}</h2>
+			<p class="muted mt-1 mb-3 max-w-2xl text-xs">{t('qg.apk.help')}</p>
+			{#if data.qgListener.available && data.qgListener.release}
+				<p class="text-xs font-semibold">v{data.qgListener.release.version_name} · {(data.qgListener.release.size_bytes / 1048576).toFixed(1)} MB · {fmt(data.qgListener.release.created_at)}</p>
+				{#if data.qgListener.release.note}<p class="muted mt-1 text-xs">{data.qgListener.release.note}</p>{/if}
+				<p class="mt-1 break-all font-mono text-[10px] opacity-60">sha256 {data.qgListener.release.sha256}</p>
+				<a href="/dashboard/qrisgate/apk" download class="mt-3 inline-block rounded-full bg-merah px-5 py-2 text-xs font-bold text-white">{t('qg.apk.download')}</a>
+				<ol class="muted mt-3 list-decimal space-y-1 pl-5 text-xs">
+					<li>{t('qg.apk.s1')}</li>
+					<li>{t('qg.apk.s2')}</li>
+					<li>{t('qg.apk.s3')}</li>
+					<li>{t('qg.apk.s4')}</li>
+				</ol>
+			{:else}
+				<p class="muted text-xs">{t('qg.apk.none')}</p>
+			{/if}
+		</section>
+	{/if}
+
 	<!-- Notifikasi yang diterima -->
 	<section class="card mb-5 overflow-x-auto p-5">
 		<h2 class="mb-1 text-sm font-bold">{t('qg.ev.title')}</h2>
@@ -452,7 +510,90 @@ v1 = HMAC_SHA256(secret, "<t>." + raw_body)`;
 			</table>
 		{/if}
 	</section>
-	<p class="muted text-xs"><a class="font-bold text-merah underline" href="/dashboard/qrisgate">{t('qg.acc.more')}</a></p>
+
+	<!-- Saldo & top-up biaya QRISGate -->
+	<section class="card mb-5 p-5">
+		<p class="muted text-xs font-semibold">{t('qg.bal.title')}</p>
+		<p class="mt-1 text-2xl font-extrabold {data.qgBalance < 0 ? 'text-red-700' : ''}">{formatIDR(data.qgBalance)}</p>
+		{#if data.qgBalance < 0}<p class="muted mt-1 text-xs">{t('qg.bal.neg')}</p>{/if}
+	</section>
+
+	<section class="card mb-5 p-5">
+		<h2 class="text-sm font-bold">{t('qg.topup.title')}</h2>
+		<p class="muted mt-1 mb-3 max-w-2xl text-xs">{t('qg.topup.help')}</p>
+		{#if data.canEditQG}
+			<form method="POST" action="?/qgTopup" use:enhance class="flex flex-wrap items-end gap-3">
+				<input type="hidden" name="idem" value={data.qgIdem} />
+				<div>
+					<label class="lbl mb-1" for="qg-amount">{t('qg.topup.amount')}</label>
+					<input id="qg-amount" name="amount" inputmode="numeric" pattern="[0-9.]*" required class="inp" />
+				</div>
+				<button class="rounded-full bg-merah px-5 py-2 text-xs font-bold text-white">{t('qg.topup.submit')}</button>
+			</form>
+			<form method="POST" action="?/qgTopupQris" use:enhance class="mt-3 flex flex-wrap items-end gap-3">
+				<input type="hidden" name="idem" value={data.qgIdem + '-q'} />
+				<div>
+					<label class="lbl mb-1" for="qg-amount-qris">{t('qg.topup.amount')}</label>
+					<input id="qg-amount-qris" name="amount" inputmode="numeric" pattern="[0-9.]*" required class="inp" />
+				</div>
+				<button class="rounded-full bg-emas px-5 py-2 text-xs font-bold text-ink">{t('qg.topup.qris')}</button>
+			</form>
+			<p class="muted mt-1 text-[11px]">{t('qg.topup.qrisHelp')}</p>
+			{#if qgForm?.topupError}<p class="mt-2 text-xs font-semibold text-red-700" role="alert">{qgForm.unavailable ? t('qg.qris.unavailable') : t('qg.err')}</p>{/if}
+			{#if qgForm?.sentQris}<p class="mt-2 text-xs font-semibold text-emerald-700" role="status">{t('qg.sentQris')}</p>{/if}
+			{#if qgForm?.sent}<p class="mt-2 text-xs font-semibold text-emerald-700" role="status">{t('qg.sent')}</p>{/if}
+		{/if}
+	</section>
+
+	<section class="card mb-5 overflow-x-auto p-5">
+		<h2 class="mb-2 text-sm font-bold">{t('qg.topup.list')}</h2>
+		{#if data.qgTopups.length === 0}
+			<p class="muted text-xs">{t('qg.empty')}</p>
+		{:else}
+			<table class="w-full text-left text-xs">
+				<thead><tr><th class="py-1">{t('qg.col.date')}</th><th>{t('qg.col.amount')}</th><th>{t('qg.col.status')}</th><th></th></tr></thead>
+				<tbody>
+					{#each data.qgTopups as tp (tp.id)}
+						<tr class="border-t border-ink/10">
+							<td class="py-1.5">{fmt(tp.created_at)}</td>
+							<td>{formatIDR(tp.amount)}</td>
+							<td>
+								{t(`qg.st.${tp.status}` as const)}{tp.method === 'qris' ? ' · QRIS' : ''}
+								{#if data.qgQr[tp.id]}
+									<div class="mt-2 w-40 rounded-lg bg-white p-2" aria-label="QRIS">{@html data.qgQr[tp.id]}</div>
+								{/if}
+							</td>
+							<td>
+								{#if tp.status === 'requested' && data.canEditQG}
+									<form method="POST" action="?/qgCancel" use:enhance><input type="hidden" name="id" value={tp.id} /><button class="font-bold text-merah">{t('qg.cancel')}</button></form>
+								{/if}
+							</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		{/if}
+	</section>
+
+	<section class="card mb-5 overflow-x-auto p-5">
+		<h2 class="mb-2 text-sm font-bold">{t('qg.hist.title')}</h2>
+		{#if data.qgHistory.length === 0}
+			<p class="muted text-xs">{t('qg.empty')}</p>
+		{:else}
+			<table class="w-full text-left text-xs">
+				<thead><tr><th class="py-1">{t('qg.col.date')}</th><th></th><th>{t('qg.col.amount')}</th></tr></thead>
+				<tbody>
+					{#each data.qgHistory as m, i (i)}
+						<tr class="border-t border-ink/10">
+							<td class="py-1.5">{fmt(m.at)}</td>
+							<td>{m.kind === 'qrisgate_topup' ? t('qg.hist.topup') : t('qg.hist.fee')}</td>
+							<td class={m.direction === 'debit' ? 'text-red-700' : 'text-emerald-700'}>{m.direction === 'debit' ? '−' : '+'}{formatIDR(m.amount)}</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		{/if}
+	</section>
 {/if}
 
 <style>

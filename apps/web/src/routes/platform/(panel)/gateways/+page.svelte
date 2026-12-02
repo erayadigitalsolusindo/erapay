@@ -347,7 +347,7 @@
 					</summary>
 					<form onsubmit={uploadApk} class="space-y-3 border-t border-ink/10 p-4 sm:p-5">
 						<p class="text-xs leading-relaxed text-ink/70">
-							Unggah APK listener notifikasi. Versi terbaru langsung tersedia untuk diunduh tenant di menu QRISGate. Versi yang sama tidak bisa diunggah dua kali; untuk memperbaiki, unggah versi baru. Maksimal 60 MB.
+							Unggah APK listener notifikasi. Versi terbaru langsung tersedia untuk diunduh tenant di menu Integrasi, tab QRISGate. Versi yang sama tidak bisa diunggah dua kali; untuk memperbaiki, unggah versi baru. Maksimal 60 MB.
 						</p>
 						{#if apkLatest}<p class="break-all font-mono text-[10px] text-ink/50">sha256 {apkLatest.sha256}</p>{/if}
 						<div class="grid gap-3 md:grid-cols-3">

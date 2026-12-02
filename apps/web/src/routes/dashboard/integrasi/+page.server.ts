@@ -2,7 +2,8 @@ import { fail, redirect } from '@sveltejs/kit';
 import { SESSION_COOKIE } from '../../../lib/server/auth';
 import { SCOPES, createKey, deleteKey, listKeys, revokeKey, rotateKey } from '../../../lib/server/apikeys';
 import { API_HOST } from '../../../lib/utils/apiHost';
-import { call, done, read, str } from '../../../lib/server/gw';
+import { call, done, int, newIdemKey, read, str } from '../../../lib/server/gw';
+import { qrSvg } from '../../../lib/server/payments';
 import type { Actions, PageServerLoad } from './$types';
 
 export type QGAccount = {
@@ -17,6 +18,17 @@ export type QGAccount = {
 	activation_status?: string;
 	webhook_path: string;
 };
+export type Topup = {
+	id: string;
+	amount: number;
+	status: 'requested' | 'confirmed' | 'rejected' | 'cancelled';
+	method: 'manual' | 'qris';
+	qr_payload?: string;
+	expires_at?: string;
+	created_at: string;
+};
+export type Movement = { at: string; kind: string; source_id: string; direction: 'debit' | 'credit'; amount: number };
+export type ListenerInfo = { available: boolean; release?: { version_name: string; size_bytes: number; sha256: string; note?: string; created_at: string } };
 export type QGEvent = { id: string; received_at: string; package: string; title: string; text: string; amount?: number; status: 'matched' | 'unmatched' | 'ignored'; reason?: string; payment_id?: string };
 export type Endpoint = { id: string; url: string; status: string; secret_hint: string; created_at: string; secret?: string };
 export type Delivery = {
@@ -35,13 +47,14 @@ export type Delivery = {
 const STATUSES = ['pending', 'succeeded', 'dead', 'cancelled'];
 const KEY = 'api_key:manage';
 const HOOK = 'webhook:manage';
+const QG = 'merchant:read';
 
-// Satu halaman dua kemampuan: tiap bagian tetap dijaga izinnya sendiri (Go memeriksa ulang setiap panggilan).
+// Satu halaman beberapa kemampuan: tiap bagian tetap dijaga izinnya sendiri (Go memeriksa ulang setiap panggilan).
 function session(locals: App.Locals, cookies: import('@sveltejs/kit').Cookies, perm?: string) {
 	const u = locals.user;
 	const token = cookies.get(SESSION_COOKIE);
 	if (!u || !token) redirect(303, '/login');
-	if (!u.merchantId || !(perm ? u.permissions.includes(perm) : u.permissions.includes(KEY) || u.permissions.includes(HOOK))) redirect(303, '/dashboard');
+	if (!u.merchantId || !(perm ? u.permissions.includes(perm) : [KEY, HOOK, QG].some((p) => u.permissions.includes(p)))) redirect(303, '/dashboard');
 	return token;
 }
 
@@ -54,11 +67,22 @@ export const load: PageServerLoad = async ({ locals, cookies, fetch, url }) => {
 	const q = STATUSES.includes(status) ? `&status=${status}` : '';
 	const wanted = url.searchParams.get('tab');
 	// Tab QRISGate: akun QRISGate tenant (kunci dan secret milik tenant); hanya ada bila API-nya mendukung dan izin merchant:read ada.
-	const canQG = perms.includes('merchant:read');
-	const qg = canQG ? await read<{ account: QGAccount }>(fetch, token, '/v1/qrisgate') : null;
-	const qgEvents = qg ? await read<{ data: QGEvent[] }>(fetch, token, '/v1/qrisgate/events') : null;
-	const tab =
-		wanted === 'qrisgate' && qg ? 'qrisgate' : wanted === 'webhooks' && canHooks ? 'webhooks' : wanted === 'keys' && canKeys ? 'keys' : canKeys ? 'keys' : 'webhooks';
+	const canQG = perms.includes(QG);
+	const qg = canQG ? await read<{ fee: number; balance: number; account: QGAccount }>(fetch, token, '/v1/qrisgate') : null;
+	const [qgEvents, topups, history, listener] = qg
+		? await Promise.all([
+				read<{ data: QGEvent[] }>(fetch, token, '/v1/qrisgate/events'),
+				read<{ data: Topup[] }>(fetch, token, '/v1/qrisgate/topups'),
+				read<{ data: Movement[] }>(fetch, token, '/v1/qrisgate/history'),
+				read<ListenerInfo>(fetch, token, '/v1/qrisgate/listener')
+			])
+		: [null, null, null, null];
+	const qgTopups = topups?.data ?? [];
+	// Hanya top-up QRIS yang masih bisa dibayar punya qr_payload; QR digambar di server.
+	const qgQr: Record<string, string> = {};
+	for (const tp of qgTopups) if (tp.qr_payload) qgQr[tp.id] = await qrSvg(tp.qr_payload);
+	const fallback = canKeys ? 'keys' : canHooks ? 'webhooks' : 'qrisgate';
+	const tab = wanted === 'qrisgate' && canQG ? 'qrisgate' : wanted === 'webhooks' && canHooks ? 'webhooks' : wanted === 'keys' && canKeys ? 'keys' : fallback;
 	const [keys, endpoints, deliveries] = await Promise.all([
 		canKeys ? listKeys(fetch, token) : Promise.resolve(null),
 		canHooks ? read<{ data: Endpoint[] }>(fetch, token, '/v1/webhook-endpoints') : Promise.resolve(null),
@@ -66,8 +90,16 @@ export const load: PageServerLoad = async ({ locals, cookies, fetch, url }) => {
 	]);
 	return {
 		tab,
+		canQG,
 		qgAccount: qg?.account ?? null,
 		qgEvents: qgEvents?.data ?? [],
+		qgFee: qg?.fee ?? 0,
+		qgBalance: qg?.balance ?? 0,
+		qgTopups,
+		qgQr,
+		qgHistory: history?.data ?? [],
+		qgListener: listener,
+		qgIdem: newIdemKey('qgtopup'),
 		canEditQG: perms.includes('merchant:write'),
 		// URL publik API untuk disalin ke dashboard QRISGate; kosong = halaman menampilkan placeholder.
 		apiBase: (process.env.ERAPAY_PUBLIC_API_URL || API_HOST).replace(/\/$/, ''),
@@ -107,6 +139,29 @@ export const actions: Actions = {
 		const token = session(locals, cookies, 'merchant:write');
 		const r = await call<{ secret: string }>(fetch, token, 'POST', '/v1/qrisgate/listener-secret', {});
 		return r.ok ? { newSecret: r.value.secret } : fail(r.status === 422 ? 422 : 400, { accountError: 'secret', unavailable: r.status === 422 });
+	},
+	// Top-up saldo QRISGate: aturan (nominal, izin, idempotency, saldo) ada di Go; di sini hanya meneruskan.
+	qgTopup: async ({ request, locals, cookies, fetch }) => {
+		const token = session(locals, cookies, 'merchant:write');
+		const f = await request.formData();
+		const amount = int(f, 'amount');
+		if (!Number.isFinite(amount) || amount <= 0) return fail(400, { topupError: true });
+		const r = await call(fetch, token, 'POST', '/v1/qrisgate/topups', { amount }, str(f, 'idem'));
+		return r.ok ? { sent: true } : fail(r.status === 409 ? 409 : 400, { topupError: true });
+	},
+	qgTopupQris: async ({ request, locals, cookies, fetch }) => {
+		const token = session(locals, cookies, 'merchant:write');
+		const f = await request.formData();
+		const amount = int(f, 'amount');
+		if (!Number.isFinite(amount) || amount <= 0) return fail(400, { topupError: true });
+		const r = await call(fetch, token, 'POST', '/v1/qrisgate/topups/qris', { amount }, str(f, 'idem'));
+		return r.ok ? { sentQris: true } : fail(r.status === 409 || r.status === 422 ? r.status : 400, { topupError: true, unavailable: r.status === 422 });
+	},
+	qgCancel: async ({ request, locals, cookies, fetch }) => {
+		const token = session(locals, cookies, 'merchant:write');
+		const id = str(await request.formData(), 'id');
+		const r = await call(fetch, token, 'POST', `/v1/qrisgate/topups/${encodeURIComponent(id)}/cancel`, {});
+		return r.ok ? { cancelled: true } : fail(400, { topupError: true });
 	},
 	keyCreate: async ({ request, cookies, fetch, locals }) => {
 		const token = session(locals, cookies, KEY);

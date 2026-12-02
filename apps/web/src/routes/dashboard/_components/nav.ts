@@ -51,13 +51,6 @@ export const nav: NavItem[] = [
 		permission: 'merchant:read'
 	},
 	{
-		href: '/dashboard/qrisgate',
-		icon: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v7M14 20h3"/>',
-		label: 'nav.qrisgate',
-		desc: 'nav.qrisgate.desc',
-		permission: 'merchant:read'
-	},
-	{
 		href: '/dashboard/merchant',
 		icon: '<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9v11h16V9"/>',
 		label: 'nav.myMerchant',
