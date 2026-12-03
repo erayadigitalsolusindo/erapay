@@ -23,8 +23,10 @@ class SendWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         val cfg = Config(applicationContext)
         val body = inputData.getString("body") ?: return Result.failure()
         val id = inputData.getString("id") ?: return Result.failure()
+        val quiet = inputData.getBoolean("quiet", false) // heartbeat: tidak menimpa "Kiriman terakhir"
+        fun last(t: String) { if (!quiet) cfg.lastResult = t }
         if (!cfg.urlValid() || cfg.secret.isEmpty()) {
-            cfg.lastResult = "Gagal: URL webhook atau secret belum diisi"
+            last("Gagal: URL webhook atau secret belum diisi")
             return Result.failure()
         }
         val ts = System.currentTimeMillis() / 1000
@@ -41,12 +43,12 @@ class SendWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
             when {
-                code in 200..299 -> { cfg.lastResult = "Terkirim ($code) ${stamp()}"; Result.success() }
-                code == 408 || code == 429 || code >= 500 -> { cfg.lastResult = "Server $code, akan diulang ${stamp()}"; Result.retry() }
-                else -> { cfg.lastResult = "Ditolak $code: ${reject(code)} ${stamp()}"; Result.failure() }
+                code in 200..299 -> { last("Terkirim ($code) ${stamp()}"); Result.success() }
+                code == 408 || code == 429 || code >= 500 -> { last("Server $code, akan diulang ${stamp()}"); Result.retry() }
+                else -> { last("Ditolak $code: ${reject(code)} ${stamp()}"); Result.failure() }
             }
         } catch (e: java.io.IOException) {
-            cfg.lastResult = "Jaringan gagal, akan diulang ${stamp()}"
+            last("Jaringan gagal, akan diulang ${stamp()}")
             Result.retry()
         } finally {
             conn.disconnect()
@@ -62,14 +64,16 @@ class SendWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
     private fun stamp() = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
 
     companion object {
-        fun enqueue(ctx: Context, id: String, body: String) {
+        fun enqueue(ctx: Context, id: String, body: String, heartbeat: Boolean = false) {
             val req = OneTimeWorkRequestBuilder<SendWorker>()
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
-                .setInputData(workDataOf("id" to id, "body" to body))
+                .setInputData(workDataOf("id" to id, "body" to body, "quiet" to heartbeat))
                 .build()
-            // KEEP: notifikasi yang sama tidak mengantre dua kali.
-            WorkManager.getInstance(ctx).enqueueUniqueWork("send-$id", ExistingWorkPolicy.KEEP, req)
+            // KEEP: notifikasi yang sama tidak mengantre dua kali. Heartbeat: satu antrean, yang baru menggantikan yang lama.
+            val wm = WorkManager.getInstance(ctx)
+            if (heartbeat) wm.enqueueUniqueWork("heartbeat", ExistingWorkPolicy.REPLACE, req)
+            else wm.enqueueUniqueWork("send-$id", ExistingWorkPolicy.KEEP, req)
         }
     }
 }

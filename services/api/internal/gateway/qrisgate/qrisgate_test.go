@@ -30,6 +30,7 @@ type fakePort struct {
 	matchErr   error
 	account    *qrisgate.Account
 	accountErr error
+	seen       int
 	got        struct {
 		pkg, title, text string
 		amount           int64
@@ -62,6 +63,7 @@ func (f *fakePort) Account(_ context.Context, m string) (qrisgate.Account, error
 	}
 	return qrisgate.Account{Packages: []string{}}, nil
 }
+func (f *fakePort) Seen(context.Context, string) error { f.seen++; return nil }
 func (f *fakePort) MatchNotification(_ context.Context, m, delivery, pkg, title, text string, amount int64, posted time.Time) (string, int64, bool, error) {
 	f.got.pkg, f.got.title, f.got.text, f.got.amount, f.got.delivery, f.got.posted = pkg, title, text, amount, delivery, posted
 	if f.matchErr != nil {
@@ -173,6 +175,16 @@ func TestWebhookMatchesSignedNotificationsOnly(t *testing.T) {
 	test := `{"event":"listener.test","delivery_id":"t","package":"x.y","title":"Tes","text":"Rp 10.000"}`
 	if ev, err := a.VerifyWebhook(hook(secretA, ts, test, "t"), path, []byte(test)); err != nil || ev.PaymentRef != "" || ev.RawStatus != "TEST" {
 		t.Fatalf("test event: %+v %v", ev, err)
+	}
+	// A heartbeat only stamps "listener alive": no payment, no notification record; a forged one is rejected.
+	beat := `{"event":"listener.heartbeat","delivery_id":"hb-1","package":"id.co.erayadigital.listener"}`
+	before := f.got
+	seen := f.seen
+	if ev, err := a.VerifyWebhook(hook(secretA, ts, beat, "hb-1"), path, []byte(beat)); err != nil || ev.PaymentRef != "" || ev.StatusOK || f.seen != seen+1 || f.got != before {
+		t.Fatalf("heartbeat: %+v %v seen=%d", ev, err, f.seen)
+	}
+	if _, err := a.VerifyWebhook(hook("salah-secret-salah-secret", ts, beat, "hb-2"), path, []byte(beat)); !errors.Is(err, gateway.ErrInvalidSignature) || f.seen != seen+1 {
+		t.Fatalf("forged heartbeat: %v seen=%d", err, f.seen)
 	}
 	// A transient database failure is NOT an invalid signature (the listener must retry).
 	f.matchErr = errors.New("db down")

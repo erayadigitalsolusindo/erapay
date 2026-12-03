@@ -29,6 +29,7 @@ type Port interface {
 	ClaimExpired(ctx context.Context, paymentID string) (found, expired bool, err error)
 	ListenerSecret(ctx context.Context, merchantID string) (string, error)
 	Account(ctx context.Context, merchantID string) (qrisgate.Account, error)
+	Seen(ctx context.Context, merchantID string) error
 	MatchNotification(ctx context.Context, merchantID, deliveryID, pkg, title, text string, amount int64, postedAt time.Time) (paymentID string, base int64, matched bool, err error)
 }
 

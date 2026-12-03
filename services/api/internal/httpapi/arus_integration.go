@@ -350,6 +350,16 @@ func (d Deps) arusQRISGate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out["has_qris"], out["qris_name"], out["qris_payload"] = payload != "", name, payload
+	seen, err := d.QRISGate.ListenerSeen(r.Context(), mid)
+	if err != nil {
+		d.Log.Error("arus qrisgate seen", "err", err, "request_id", middleware.GetReqID(r.Context()))
+		writeError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "internal error", true)
+		return
+	}
+	out["listener_seen_at"] = nil // RFC3339 UTC; null = belum pernah terlihat
+	if seen != nil {
+		out["listener_seen_at"] = seen.UTC().Format(time.RFC3339)
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, out)
 }

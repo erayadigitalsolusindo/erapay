@@ -71,6 +71,24 @@ func (s *Service) Account(ctx context.Context, merchantID string) (Account, erro
 	return a, err
 }
 
+// Seen stamps the moment the merchant's listener was last heard from. The write is skipped while the stamp is fresher
+// than 30s, so a heartbeat every minute costs at most one UPDATE per interval and a burst costs none.
+func (s *Service) Seen(ctx context.Context, merchantID string) error {
+	_, err := s.db.Exec(ctx, `UPDATE qrisgate_accounts SET listener_seen_at = now()
+		WHERE merchant_id = $1 AND (listener_seen_at IS NULL OR listener_seen_at < now() - interval '30 seconds')`, merchantID)
+	return err
+}
+
+// ListenerSeen returns when the listener was last heard from (nil = never).
+func (s *Service) ListenerSeen(ctx context.Context, merchantID string) (*time.Time, error) {
+	var t *time.Time
+	err := s.db.QueryRow(ctx, `SELECT listener_seen_at FROM qrisgate_accounts WHERE merchant_id = $1`, merchantID).Scan(&t)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return t, err
+}
+
 // ensure creates the account row and the gateway account row (pending_confirmation = the per-merchant flag, OFF
 // until DEWA activates it) and rejects sandbox merchants. gateway_ref = the merchant id.
 func (s *Service) ensure(ctx context.Context, tx pgx.Tx, merchantID string) error {

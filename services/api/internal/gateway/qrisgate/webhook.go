@@ -83,7 +83,11 @@ func (a *Adapter) VerifyWebhook(h http.Header, path string, body []byte) (gatewa
 	if json.Unmarshal(body, &n) != nil {
 		return gateway.WebhookEvent{}, errors.New("qrisgate listener: unusable payload")
 	}
-	if n.Event == "listener.test" {
+	if n.Event == "listener.test" || n.Event == "listener.heartbeat" {
+		// Bukti Listener hidup saja: tidak dicatat sebagai notifikasi dan tidak mencocokkan pembayaran.
+		if err := a.cfg.Port.Seen(context.Background(), merchantID); err != nil {
+			return gateway.WebhookEvent{}, err // transient: Listener mengulang
+		}
 		return gateway.WebhookEvent{RawStatus: "TEST", MerchantID: merchantID}, nil
 	}
 	delivery := h.Get("X-Listener-Delivery-Id")

@@ -11,8 +11,8 @@ android {
         applicationId = "id.co.erayadigital.listener"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.1.1"
+        versionCode = 5
+        versionName = "1.3.0"
     }
 
     compileOptions {
@@ -20,9 +20,21 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // Keystore rilis di luar repo: LISTENER_KEYSTORE (path) + LISTENER_KEYSTORE_PASSWORD; tanpa keduanya APK rilis tidak bertanda tangan.
+    val ksPath = System.getenv("LISTENER_KEYSTORE")
+    if (ksPath != null) {
+        signingConfigs.create("release") {
+            storeFile = file(ksPath)
+            storePassword = System.getenv("LISTENER_KEYSTORE_PASSWORD")
+            keyAlias = "listener"
+            keyPassword = System.getenv("LISTENER_KEYSTORE_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (ksPath != null) signingConfig = signingConfigs.getByName("release")
         }
     }
 }

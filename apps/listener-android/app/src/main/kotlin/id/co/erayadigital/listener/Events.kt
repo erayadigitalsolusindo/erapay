@@ -26,6 +26,15 @@ object Events {
         return id to json.toString()
     }
 
+    /**
+     * Denyut tiap menit dari layanan foreground. Memakai event "listener.test" sengaja: EraPay lama mengabaikannya
+     * (tidak dicatat sebagai notifikasi), EraPay baru menjadikannya penanda Listener masih hidup.
+     */
+    fun sendHeartbeat(ctx: Context, cfg: Config) {
+        val (id, body) = build(cfg, "listener.test", ctx.packageName, "heartbeat", "", System.currentTimeMillis())
+        SendWorker.enqueue(ctx, id, body, heartbeat = true)
+    }
+
     fun sendTest(ctx: Context, cfg: Config) {
         val (id, body) = build(cfg, "listener.test", ctx.packageName, "Tes EraPay Listener", "Rp 10.000 masuk (tes)", System.currentTimeMillis())
         SendWorker.enqueue(ctx, id, body)

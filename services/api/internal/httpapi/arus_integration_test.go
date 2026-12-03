@@ -6,8 +6,10 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -216,6 +218,28 @@ func TestARUSListenerSetupReusesSecretAndNeedsKeyToken(t *testing.T) {
 	}
 	if b, _ := decode(t, arusRequest(t, server, keyTok, http.MethodPost, path, ""))["link"].(string); b != l1 {
 		t.Fatalf("secret must be reused: %q vs %q", b, l1)
+	}
+
+	// Info kartu QRIS toko memuat kapan Listener terakhir terlihat: null sampai ada heartbeat, lalu stempel RFC3339 UTC.
+	info := "/v1/integrations/arus/tenants/" + tenant.String() + "/qrisgate"
+	got := decode(t, arusRequest(t, server, keyTok, http.MethodGet, info, ""))
+	if v, present := got["listener_seen_at"]; !present || v != nil {
+		t.Fatalf("before any heartbeat: %v", got)
+	}
+	mid := regexp.MustCompile(`qrisgate%2F([0-9a-f-]{36})`).FindStringSubmatch(l1)[1]
+	if err := qg.Seen(t.Context(), mid); err != nil {
+		t.Fatal(err)
+	}
+	got = decode(t, arusRequest(t, server, keyTok, http.MethodGet, info, ""))
+	seen, _ := got["listener_seen_at"].(string)
+	if ts, err := time.Parse(time.RFC3339, seen); err != nil || time.Since(ts) > time.Minute || !strings.HasSuffix(seen, "Z") {
+		t.Fatalf("after heartbeat: %v", got)
+	}
+	if err := qg.Seen(t.Context(), mid); err != nil { // dalam 30 detik: tidak menulis ulang
+		t.Fatal(err)
+	}
+	if again, _ := decode(t, arusRequest(t, server, keyTok, http.MethodGet, info, ""))["listener_seen_at"].(string); again != seen {
+		t.Fatalf("a heartbeat inside 30s must not rewrite the stamp: %q vs %q", again, seen)
 	}
 }
 

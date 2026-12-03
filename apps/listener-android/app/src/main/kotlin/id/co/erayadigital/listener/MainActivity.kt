@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
+import android.os.PowerManager
+import android.view.View
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.text.InputType
@@ -23,6 +25,7 @@ class MainActivity : Activity() {
     private lateinit var packages: EditText
     private lateinit var device: EditText
     private lateinit var status: TextView
+    private lateinit var fix: Button
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -37,7 +40,8 @@ class MainActivity : Activity() {
         fun button(t: String, on: () -> Unit) = Button(this).apply { text = t; setOnClickListener { on() } }.also { col.addView(it) }
 
         col.addView(TextView(this).apply { text = "EraPay Listener"; textSize = 22f })
-        status = TextView(this).also { col.addView(it) }
+        status = TextView(this).apply { textSize = 16f }.also { col.addView(it) }
+        fix = button("Perbaiki sekarang") { fixNext() }
         label("URL webhook (https)")
         url = field(cfg.webhookUrl, "https://arus.example.com/webhooks/payment-listener", type = InputType.TYPE_TEXT_VARIATION_URI)
         label("Secret bersama (min. 16 karakter)")
@@ -106,13 +110,28 @@ class MainActivity : Activity() {
         return false
     }
 
+    private fun granted() = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")?.contains(packageName) == true
+    private fun batteryOk() = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+
+    /** Ceklis ✅/❌; tombol "Perbaiki sekarang" membuka pengaturan untuk langkah pertama yang belum beres. */
     private fun refresh() {
-        val granted = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")?.contains(packageName) == true
+        val g = granted(); val c = cfg.ready(); val b = batteryOk()
+        fun mark(ok: Boolean) = if (ok) "✅ " else "❌ "
         status.text = buildString {
-            append(if (granted) "Izin notifikasi: AKTIF" else "Izin notifikasi: BELUM (tekan tombol 1; bila ditolak, pakai tombol info aplikasi)")
-            append("\nKonfigurasi: ").append(if (cfg.ready()) "lengkap" else "belum lengkap")
-            if (cfg.lastResult.isNotEmpty()) append("\nKiriman terakhir: ").append(cfg.lastResult)
+            append(mark(g)).append("Izin notifikasi: ").append(if (g) "AKTIF" else "BELUM")
+            append("\n").append(mark(c)).append("Konfigurasi: ").append(if (c) "lengkap" else "belum lengkap (buka tautan setup dari ARUS)")
+            append("\n").append(mark(b)).append("Baterai: ").append(if (b) "tanpa batasan" else "masih dibatasi")
+            append(if (g && c && b) "\n\nSemua siap. Biarkan HP menyala dan jangan tutup aplikasi ini." else "")
+            if (cfg.lastResult.isNotEmpty()) append("\n\nKiriman terakhir: ").append(cfg.lastResult)
         }
+        fix.visibility = if (g && c && b) View.GONE else View.VISIBLE
+    }
+
+    private fun fixNext() = when {
+        !granted() -> startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        !cfg.ready() -> toast("Buka ARUS, ketuk kartu EraPay Listener di pengaturan QRIS toko")
+        // Dialog sistem langsung "Izinkan tanpa batasan?"; satu ketukan untuk pengguna awam.
+        else -> startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName")))
     }
 
     private fun toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show()
