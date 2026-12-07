@@ -329,6 +329,11 @@ func (d Deps) mountPlatform(r chi.Router) {
 				r.With(requirePerm("rbac:manage")).Get("/payments", d.platformPayments)
 				r.With(requirePerm("rbac:manage")).Delete("/payments/{id}", d.platformDeletePayment)
 			}
+			if d.APIKeys != nil {
+				// Tipe key (external/ecosystem): maker mengajukan, admin LAIN menyetujui.
+				r.With(requirePerm("rbac:manage")).Post("/api-keys/{id}/type-request", d.platformKeyTypeRequest)
+				r.With(requirePerm("rbac:manage")).Post("/api-keys/{id}/type-approve", d.platformKeyTypeApprove)
+			}
 			r.Get("/audit-logs", d.platformAudit)
 			r.Get("/stats", d.platformStats)
 			// MFA for the panel (DEWA), using the platform session.

@@ -20,6 +20,12 @@ export type ApiKey = {
 	expires_at: string | null;
 	revoked_at: string | null;
 	last_used_at: string | null;
+	key_type: 'external' | 'ecosystem';
+	hmac_mode: 'bearer' | 'hmac_optional' | 'hmac_required';
+	hmac_configured: boolean;
+	ip_allowlist: string[];
+	last_ip: string | null;
+	pending_key_type: string | null;
 };
 export type CreatedKey = ApiKey & { secret: string };
 

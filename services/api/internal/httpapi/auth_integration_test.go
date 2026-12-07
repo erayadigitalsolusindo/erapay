@@ -41,9 +41,13 @@ type world struct {
 	mail             *mailer.Memory
 	acct             *account.Service
 	payouts          *payout.Service
+	deps             Deps
 }
 
-func setup(t *testing.T) *world {
+func setup(t *testing.T) *world { return setupWith(t, nil) }
+
+// setupWith lets a test adjust the server's dependencies (e.g. HMAC nonce store) before the router is built.
+func setupWith(t *testing.T, tweak func(*Deps)) *world {
 	t.Helper()
 	db := testdb.New(t)
 	svc := auth.NewService(db, auth.DefaultConfig())
@@ -76,7 +80,7 @@ func setup(t *testing.T) *world {
 	w.acct = acct
 	payouts := payout.NewService(db, testBox(t), payout.Config{DryRun: true, MinAmount: 10_000, MaxAmount: 1_000_000, DailyLimit: 5_000_000})
 	w.payouts = payouts
-	w.srv = httptest.NewServer(NewRouter(Deps{
+	w.deps = Deps{
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), DB: fakePinger{}, Redis: fakePinger{},
 		Auth: svc, Merchants: merchant.NewRepo(db), APIKeys: apikey.NewService(db, "sandbox"), Payments: paySvc,
 		PaymentFlow: payment.NewOrchestrator(paySvc, db, idempotency.NewStore(db), reg, "sandbox", log),
@@ -86,7 +90,11 @@ func setup(t *testing.T) *world {
 		Onboarding:  onboarding.NewService(db, acct, onboarding.Config{Box: testBox(t), Log: log}),
 		Account:     acct,
 		Payouts:     payouts,
-	}))
+	}
+	if tweak != nil {
+		tweak(&w.deps)
+	}
+	w.srv = httptest.NewServer(NewRouter(w.deps))
 	t.Cleanup(w.srv.Close)
 	return w
 }

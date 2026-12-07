@@ -17,6 +17,36 @@ Key dibuat di dashboard → **API Keys**, dengan *scope*: `payment:create`, `pay
 
 Operasi uang keluar (payout, refund, rekening bank) **tidak bisa** dilakukan dengan API key, hanya lewat sesi dashboard.
 
+### Pengaman tambahan per key (opsional)
+
+Di dashboard → **Integrasi → API Keys → Keamanan** pada tiap key:
+
+- **Allowlist IP/CIDR** (satu per baris). Kosong = semua IP. Permintaan dari IP lain dijawab `403 IP_NOT_ALLOWED`. Cocok untuk server ber-IP tetap; klien ber-IP dinamis cukup memakai HMAC.
+- **Tanda tangan HMAC per request**: `Bearer saja` (bawaan) → `HMAC opsional` → `HMAC wajib`. Buat **secret HMAC** dulu (`eps_…`, tampil sekali; tersimpan terenkripsi). Mode bisa dikembalikan ke `Bearer saja` kapan pun.
+
+Request bertanda tangan **tidak** memakai header `Authorization`. Kirim empat header:
+
+| Header | Isi |
+|---|---|
+| `X-Api-Key` | `epk_sbx_<prefix>` atau `epk_prd_<prefix>` (tampil bersama secret HMAC; bukan secret Bearer) |
+| `X-Api-Timestamp` | **epoch detik UTC** (bukan teks tanggal; tidak terpengaruh WIB/WITA). Toleransi ±5 menit |
+| `X-Api-Nonce` | acak unik per request, 8–64 karakter `[A-Za-z0-9_-]`; nonce yang sama ditolak (`NONCE_REPLAY`) |
+| `X-Api-Signature` | `hex(HMAC-SHA256(secret_hmac, string_kanonik))` |
+
+String kanonik: tujuh baris dipisah `\n`, tanpa `\n` penutup:
+
+```
+HMAC-SHA256
+<METHOD huruf besar>
+<path persis seperti dikirim, mis. /v1/payments>
+<query terurut: kunci lalu nilai, di-encode seperti url.QueryEscape; kosong bila tak ada>
+<X-Api-Timestamp>
+<X-Api-Nonce>
+<SHA-256 hex dari body mentah; body kosong = e3b0c442…b855>
+```
+
+Kode galat: `TIMESTAMP_SKEW` (pesannya menyebut selisih detik; selisih tepat 3600/7200 = klien salah zona), `INVALID_SIGNATURE`, `NONCE_REPLAY`, `HMAC_REQUIRED` (key mewajibkan tanda tangan tetapi Bearer yang dikirim), `HMAC_DISABLED`, `HMAC_UNAVAILABLE` (503, penyimpanan nonce mati; coba lagi; request Bearer tidak terpengaruh). `Idempotency-Key` bekerja sama seperti biasa, nonce berbeda per percobaan.
+
 ## 2. Idempotency
 
 Wajib untuk operasi yang mengubah uang. Kirim `Idempotency-Key` (8–128 karakter: huruf, angka, `. _ : -`), unik per operasi.

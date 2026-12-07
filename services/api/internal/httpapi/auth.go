@@ -593,6 +593,9 @@ func (d Deps) mountV1(r chi.Router) {
 						r.Get("/api-keys", d.listAPIKeys)
 						r.Post("/api-keys/{id}/revoke", d.revokeAPIKey)
 						r.Post("/api-keys/{id}/rotate", d.rotateAPIKey)
+						r.Put("/api-keys/{id}/ip-allowlist", d.setKeyAllowlist)
+						r.Put("/api-keys/{id}/hmac-mode", d.setKeyHMACMode)
+						r.Post("/api-keys/{id}/hmac-secret", d.rotateKeyHMACSecret)
 						r.Delete("/api-keys/{id}", d.deleteAPIKey)
 					})
 				}
@@ -679,6 +682,13 @@ func (d Deps) clientIP(r *http.Request) string {
 	}
 	for _, p := range d.TrustedProxies {
 		if p.Contains(peer.Unmap()) {
+			// Header yang disuntik tunnel (mis. CF-Connecting-IP) lebih akurat daripada XFF, tetapi hanya dipercaya
+			// dari peer tepercaya; dari peer lain header ini diabaikan.
+			if h := d.ClientIPHeader; h != "" {
+				if a, err := netip.ParseAddr(strings.TrimSpace(r.Header.Get(h))); err == nil {
+					return a.Unmap().String()
+				}
+			}
 			if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
 				parts := strings.Split(xff, ",")
 				if a, err := netip.ParseAddr(strings.TrimSpace(parts[len(parts)-1])); err == nil {

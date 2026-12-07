@@ -274,6 +274,9 @@ v1 = HMAC_SHA256(secret, "<t>." + raw_body)`;
 
 {#if tab === 'keys' && data.canKeys}
 	<p class="muted mb-4 text-xs">{t('keys.note')}</p>
+	{#if form?.hmacSecret}
+		{@render secretBox('hmac', i18n.tx('keys.hmac.copyNow', 'Salin secret HMAC sekarang'), `${i18n.tx('keys.hmac.copyWarn', 'Secret ini tidak ditampilkan lagi. Isi header X-Api-Key dengan')} ${form.hmacSecret.key_ref}`, form.hmacSecret.hmac_secret)}
+	{/if}
 	{#if form?.createdKey}
 		{@render secretBox('key', t('keys.copyNow'), `${t('keys.copyWarn')} · ${t('keys.meta', { env: i18n.tx(`env.${form.createdKey.environment}`, form.createdKey.environment), scopes: form.createdKey.scopes.join(', ') })}`, form.createdKey.secret)}
 	{/if}
@@ -337,6 +340,39 @@ v1 = HMAC_SHA256(secret, "<t>." + raw_body)`;
 									</div>
 								</td>
 							</tr>
+							{#if keyState(k) === 'active'}
+								<tr>
+									<td colspan="6" class="!pt-0">
+										<details class="rounded-lg border border-ink/10 px-3 py-2 text-xs">
+											<summary class="cursor-pointer font-bold">{i18n.tx('keys.sec', 'Keamanan')}
+												<span class="muted font-normal">· {k.hmac_mode === 'bearer' ? 'Bearer' : k.hmac_mode === 'hmac_optional' ? 'HMAC opsional' : 'HMAC wajib'} · {k.ip_allowlist.length ? `${k.ip_allowlist.length} IP` : i18n.tx('keys.sec.anyIp', 'semua IP')}{k.last_ip ? ` · IP terakhir ${k.last_ip}` : ''}{k.key_type === 'ecosystem' ? ' · ekosistem' : ''}</span></summary>
+											<div class="mt-3 grid gap-4 lg:grid-cols-2">
+												<form method="POST" action="?/keyAllowlist" use:enhance class="space-y-2">
+													<input type="hidden" name="id" value={k.id} />
+													<label class="lbl" for={`ip-${k.id}`}>{i18n.tx('keys.sec.allow', 'Allowlist IP / CIDR (satu per baris; kosong = semua IP)')}</label>
+													<textarea id={`ip-${k.id}`} name="cidrs" rows="3" class="inp font-mono" placeholder={'203.0.113.10\n198.51.100.0/24'}>{k.ip_allowlist.join('\n')}</textarea>
+													<p class="muted text-[11px]">{i18n.tx('keys.sec.allowNote', 'Berguna untuk server ber-IP tetap. Pastikan IP Anda benar: permintaan dari IP lain ditolak (403).')}</p>
+													<button type="submit" class="btn btn-light">{i18n.tx('keys.sec.save', 'Simpan allowlist')}</button>
+												</form>
+												<div class="space-y-3">
+													<form method="POST" action="?/keyHmacMode" use:enhance class="space-y-2">
+														<input type="hidden" name="id" value={k.id} />
+														<label class="lbl" for={`mode-${k.id}`}>{i18n.tx('keys.sec.mode', 'Tanda tangan HMAC per request')}</label>
+														<div class="flex items-center gap-2">
+															<Combobox id={`mode-${k.id}`} name="mode" class="w-48" value={k.hmac_mode} options={[{ value: 'bearer', label: 'Bearer saja (bawaan)' }, { value: 'hmac_optional', label: 'HMAC opsional' }, { value: 'hmac_required', label: 'HMAC wajib' }]} />
+															<button type="submit" class="btn btn-light">{i18n.tx('keys.sec.apply', 'Terapkan')}</button>
+														</div>
+													</form>
+													<form method="POST" action="?/keyHmacSecret" use:enhance={withConfirm({ variant: 'warning', title: 'Secret HMAC', successMessage: 'Secret HMAC dibuat.', confirmText: 'Ya, buat', message: k.hmac_configured ? 'Secret lama berhenti berlaku. Klien yang menandatangani harus memakai secret baru.' : 'Membuat secret HMAC untuk key ini. Secret hanya tampil sekali.' })}>
+														<input type="hidden" name="id" value={k.id} />
+														<button type="submit" class="btn btn-light">{k.hmac_configured ? i18n.tx('keys.sec.rotate', 'Putar secret HMAC') : i18n.tx('keys.sec.create', 'Buat secret HMAC')}</button>
+													</form>
+												</div>
+											</div>
+										</details>
+									</td>
+								</tr>
+							{/if}
 						{/each}
 					</tbody>
 				</table>

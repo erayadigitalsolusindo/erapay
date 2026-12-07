@@ -20,20 +20,8 @@ import (
 // Principal whose tenant and permissions come from the key row only.
 func (d Deps) requireAPIKey(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := r.Header.Get("Authorization")
-		tok, ok := strings.CutPrefix(h, "Bearer ")
+		id, ok := d.authKey(w, r)
 		if !ok {
-			writeError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "api key required", false)
-			return
-		}
-		id, err := d.APIKeys.Verify(r.Context(), strings.TrimSpace(tok))
-		if errors.Is(err, apikey.ErrInvalidKey) {
-			writeError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "invalid api key", false)
-			return
-		}
-		if err != nil {
-			d.Log.Error("verify api key", "err", err)
-			writeError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "internal error", true)
 			return
 		}
 		p := &auth.Principal{KeyID: id.KeyID, MerchantID: id.MerchantID, Permissions: map[string]struct{}{}}

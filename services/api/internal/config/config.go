@@ -4,6 +4,7 @@ package config
 
 import (
 	"errors"
+	"net"
 	"net/netip"
 	"net/url"
 	"os"
@@ -59,6 +60,12 @@ type Config struct {
 	ARUSKeyToken       string // ERAPAY_ARUS_KEY_TOKEN: secret terpisah untuk penerbitan API key tenant ARUS
 	ARUSProvisionToken string // ERAPAY_ARUS_PROVISION_TOKEN: server-to-server tenant provisioning secret
 	PlatformSetupToken string // ERAPAY_PLATFORM_SETUP_TOKEN (>= 32 chars): bootstrap first DEWA at /platform/setup
+
+	// Pengamanan API (docs/prd/api.md [api-sec]); semuanya bawaan mati.
+	InternalAddr     string // ERAPAY_INTERNAL_ADDR: host:port loopback/privat; jalur /v1/integrations/arus/* hanya dilayani di sini
+	ClientIPHeader   string // ERAPAY_CLIENT_IP_HEADER (mis. CF-Connecting-IP): dibaca hanya bila peer termasuk ERAPAY_TRUSTED_PROXIES
+	APIRatePerKeyMin int    // ERAPAY_API_RATE_PER_KEY_MIN: request /v1 per key per menit (0 = tanpa batas)
+	APIRatePerIPMin  int    // ERAPAY_API_RATE_PER_IP_MIN: idem per IP klien; aktifkan setelah IP klien terbukti terbaca benar
 
 	// KYC wizard (data diri + dokumen) — ERAPAY_KYC_STORAGE_DIR wajib untuk mengaktifkan
 	// seluruh route /v1/kyc/* (draft & edit). Tanpa penyimpanan, wizard mati total.
@@ -201,6 +208,27 @@ func Load() (Config, error) {
 			return c, errors.New("ERAPAY_TRUSTED_PROXIES: invalid CIDR " + s)
 		}
 		c.TrustedProxies = append(c.TrustedProxies, p)
+	}
+	c.InternalAddr = strings.TrimSpace(os.Getenv("ERAPAY_INTERNAL_ADDR"))
+	if c.InternalAddr != "" {
+		host, _, err := net.SplitHostPort(c.InternalAddr)
+		ip, perr := netip.ParseAddr(host)
+		if err != nil || perr != nil || !(ip.IsLoopback() || ip.IsPrivate()) {
+			return c, errors.New("ERAPAY_INTERNAL_ADDR must be ip:port on a loopback or private address (never all interfaces)")
+		}
+	}
+	c.ClientIPHeader = strings.TrimSpace(os.Getenv("ERAPAY_CLIENT_IP_HEADER"))
+	for _, e := range []struct {
+		env string
+		dst *int
+	}{{"ERAPAY_API_RATE_PER_KEY_MIN", &c.APIRatePerKeyMin}, {"ERAPAY_API_RATE_PER_IP_MIN", &c.APIRatePerIPMin}} {
+		if v := os.Getenv(e.env); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 0 {
+				return c, errors.New(e.env + " must be a non-negative integer")
+			}
+			*e.dst = n
+		}
 	}
 	c.KYCStorageDir = strings.TrimSpace(os.Getenv("ERAPAY_KYC_STORAGE_DIR"))
 	c.APKStorageDir = strings.TrimSpace(os.Getenv("ERAPAY_APK_STORAGE_DIR"))

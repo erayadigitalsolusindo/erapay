@@ -191,6 +191,27 @@ export const actions: Actions = {
 		const res = await rotateKey(fetch, token, id, grace);
 		return res.ok ? { createdKey: res.value } : fail(400, { message: res.message });
 	},
+	// Pengamanan key: aturan (validasi CIDR, mode butuh secret, audit) ada di Go; di sini hanya meneruskan.
+	keyAllowlist: async ({ request, cookies, fetch, locals }) => {
+		const token = session(locals, cookies, KEY);
+		const f = await request.formData();
+		const cidrs = str(f, 'cidrs').split(/[\s,]+/).filter(Boolean);
+		const r = await call(fetch, token, 'PUT', `/v1/api-keys/${encodeURIComponent(str(f, 'id'))}/ip-allowlist`, { cidrs });
+		return r.ok ? { done: true } : fail(400, { message: r.status === 400 ? 'Daftar IP tidak valid (maks. 20 IP/CIDR, 0.0.0.0/0 tidak boleh).' : r.message });
+	},
+	keyHmacMode: async ({ request, cookies, fetch, locals }) => {
+		const token = session(locals, cookies, KEY);
+		const f = await request.formData();
+		const r = await call(fetch, token, 'PUT', `/v1/api-keys/${encodeURIComponent(str(f, 'id'))}/hmac-mode`, { mode: str(f, 'mode') });
+		return r.ok ? { done: true } : fail(r.status === 409 ? 409 : 400, { message: r.status === 409 ? 'Buat secret HMAC dulu sebelum mengaktifkan tanda tangan.' : r.message });
+	},
+	// Secret HMAC hanya ada di respons ini; tidak disimpan di server web.
+	keyHmacSecret: async ({ request, cookies, fetch, locals }) => {
+		const token = session(locals, cookies, KEY);
+		const id = str(await request.formData(), 'id');
+		const r = await call<{ hmac_secret: string; key_ref: string }>(fetch, token, 'POST', `/v1/api-keys/${encodeURIComponent(id)}/hmac-secret`, {});
+		return r.ok ? { hmacSecret: r.value } : fail(r.status === 503 ? 503 : 400, { message: r.status === 503 ? 'Server belum dikonfigurasi untuk secret HMAC.' : r.message });
+	},
 	hookCreate: async ({ request, cookies, fetch, locals }) => {
 		const token = session(locals, cookies, HOOK);
 		const url = str(await request.formData(), 'url');

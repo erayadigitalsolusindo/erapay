@@ -17,7 +17,7 @@ import (
 func (d Deps) requireAnyAuth(next http.Handler) http.Handler {
 	byKey, bySession := d.requireAPIKey(next), d.requireAuth(next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+		if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") || hasSignature(r) {
 			byKey.ServeHTTP(w, r)
 			return
 		}

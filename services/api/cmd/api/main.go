@@ -284,37 +284,64 @@ func run(log *slog.Logger) error {
 		log.Warn("ERAPAY_KYC_STORAGE_DIR or ERAPAY_ENCRYPTION_KEY not set: /v1/kyc/* wizard is disabled")
 	}
 
-	srv := &http.Server{
-		Addr: cfg.HTTPAddr,
-		Handler: httpapi.NewRouter(httpapi.Deps{
-			Webhooks: hooks, Gateways: reg, SandboxGateways: sbxGateways, Outbound: out, Settlement: settlement.NewService(pool), Payouts: payouts, Refunds: refund.NewService(pool), Onboarding: onb, Account: acct,
-			Log: log, DB: pool, Redis: redisPinger{rdb},
-			Auth: auth.NewService(pool, auth.DefaultConfig()), Merchants: merchants,
-			APIKeys: apikey.NewService(pool, apikey.EnvFromApp(cfg.Env)), Payments: paySvc, PaymentFlow: flow,
-			KYC:           kycSvc,
-			GWAccounts:    gwAccounts,
-			GWCreds:       credSvc,
-			Routing:       routingSvc,
-			Settings:      settingsSvc,
-			QRISGate:      qgSvc,
-			AppReleases:   appReleases,
-			SecureCookies: cfg.Env != "development", TrustedProxies: cfg.TrustedProxies,
-			ARUSProvisionToken: cfg.ARUSProvisionToken, ARUSKeyToken: cfg.ARUSKeyToken,
-			WebURL:             cfg.WebURL,
-			PublicAPIURL:       cfg.PublicAPIURL,
-			PlatformSetupToken: cfg.PlatformSetupToken,
-		}),
-		// Tanpa batas ini koneksi lambat (slowloris) bisa menahan goroutine tanpa batas waktu.
-		// WriteTimeout > timeout gateway pada Create (30s) supaya respons pembayaran tidak terpotong.
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       60 * time.Second,
-		WriteTimeout:      75 * time.Second,
-		IdleTimeout:       120 * time.Second,
-		MaxHeaderBytes:    64 << 10,
+	keys := apikey.NewService(pool, apikey.EnvFromApp(cfg.Env))
+	if box != nil {
+		keys.SetBox(box)
+	} else {
+		log.Warn("ERAPAY_ENCRYPTION_KEY not set: API key HMAC secrets cannot be created")
 	}
-	errc := make(chan error, 1)
+	var limiter *httpapi.RateLimiter
+	if cfg.APIRatePerKeyMin > 0 || cfg.APIRatePerIPMin > 0 {
+		limiter = httpapi.NewRateLimiter(cfg.APIRatePerKeyMin, cfg.APIRatePerIPMin)
+	}
+	deps := httpapi.Deps{
+		Webhooks: hooks, Gateways: reg, SandboxGateways: sbxGateways, Outbound: out, Settlement: settlement.NewService(pool), Payouts: payouts, Refunds: refund.NewService(pool), Onboarding: onb, Account: acct,
+		Log: log, DB: pool, Redis: redisPinger{rdb},
+		Auth: auth.NewService(pool, auth.DefaultConfig()), Merchants: merchants,
+		APIKeys: keys, Payments: paySvc, PaymentFlow: flow,
+		KYC:           kycSvc,
+		GWAccounts:    gwAccounts,
+		GWCreds:       credSvc,
+		Routing:       routingSvc,
+		Settings:      settingsSvc,
+		QRISGate:      qgSvc,
+		AppReleases:   appReleases,
+		SecureCookies: cfg.Env != "development", TrustedProxies: cfg.TrustedProxies,
+		ARUSProvisionToken: cfg.ARUSProvisionToken, ARUSKeyToken: cfg.ARUSKeyToken,
+		WebURL:             cfg.WebURL,
+		PublicAPIURL:       cfg.PublicAPIURL,
+		PlatformSetupToken: cfg.PlatformSetupToken,
+		ClientIPHeader:     cfg.ClientIPHeader,
+		Nonces:             httpapi.RedisNonces{C: rdb},
+		RateLimiter:        limiter,
+		SplitDoors:         cfg.InternalAddr != "",
+	}
+	newServer := func(addr string, h http.Handler) *http.Server {
+		return &http.Server{
+			Addr: addr, Handler: h,
+			// Tanpa batas ini koneksi lambat (slowloris) bisa menahan goroutine tanpa batas waktu.
+			// WriteTimeout > timeout gateway pada Create (30s) supaya respons pembayaran tidak terpotong.
+			ReadHeaderTimeout: 5 * time.Second,
+			ReadTimeout:       60 * time.Second,
+			WriteTimeout:      75 * time.Second,
+			IdleTimeout:       120 * time.Second,
+			MaxHeaderBytes:    64 << 10,
+		}
+	}
+	srv := newServer(cfg.HTTPAddr, httpapi.NewRouter(deps))
+	servers := []*http.Server{srv}
+	errc := make(chan error, 2)
 	go func() { errc <- srv.ListenAndServe() }()
 	log.Info("api started", "addr", cfg.HTTPAddr, "env", cfg.Env)
+	if cfg.InternalAddr != "" {
+		// Pintu internal: jangan di-expose lewat tunnel/proxy publik. Di sinilah ARUS memanggil /v1/integrations/arus/*.
+		isrv := newServer(cfg.InternalAddr, httpapi.NewInternalRouter(deps))
+		servers = append(servers, isrv)
+		go func() { errc <- isrv.ListenAndServe() }()
+		log.Info("internal door started", "addr", cfg.InternalAddr)
+	} else {
+		log.Warn("ERAPAY_INTERNAL_ADDR not set: /v1/integrations/arus/* is served on the public door (see docs/prd/api.md Fase 1)")
+	}
 
 	select {
 	case err := <-errc:
@@ -324,7 +351,11 @@ func run(log *slog.Logger) error {
 	case <-ctx.Done():
 		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		return srv.Shutdown(sctx)
+		var shutErr error
+		for _, sv := range servers {
+			shutErr = errors.Join(shutErr, sv.Shutdown(sctx))
+		}
+		return shutErr
 	}
 	return nil
 }

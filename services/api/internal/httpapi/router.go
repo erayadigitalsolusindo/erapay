@@ -68,13 +68,27 @@ type Deps struct {
 	SandboxGateways    payment.Gateways         // sandbox adapters (production server only): serves /webhooks/sandbox/{gateway}
 	SecureCookies      bool
 	TrustedProxies     []netip.Prefix // peers allowed to set X-Forwarded-For
+	ClientIPHeader     string         // ERAPAY_CLIENT_IP_HEADER, mis. CF-Connecting-IP; dibaca hanya dari peer tepercaya
+	Nonces             NonceStore     // nil = request HMAC ditolak (Bearer tak terpengaruh)
+	RateLimiter        *RateLimiter   // nil = tanpa batas laju
+	SplitDoors         bool           // true: /v1/integrations/arus/* hanya di NewInternalRouter, 404 di NewRouter
 	Log                *slog.Logger
 	DB                 Pinger
 	Redis              Pinger
 }
 
-func NewRouter(d Deps) http.Handler {
+// NewRouter melayani pintu publik. Dengan SplitDoors, jalur ARUS tidak ada di sini (404).
+func NewRouter(d Deps) http.Handler { return newRouter(d, false) }
+
+// NewInternalRouter melayani pintu internal (loopback/privat; tidak boleh di-expose tunnel/proxy publik):
+// seluruh API yang sama ditambah /v1/integrations/arus/*, dengan request ditandai sebagai internal.
+func NewInternalRouter(d Deps) http.Handler { return newRouter(d, true) }
+
+func newRouter(d Deps, internal bool) http.Handler {
 	r := chi.NewRouter()
+	if internal {
+		r.Use(internalDoor)
+	}
 	r.Use(middleware.RequestID) // correlation ID on every request
 	r.Use(middleware.Recoverer)
 	r.Use(observe(d.Log))
@@ -115,7 +129,8 @@ func NewRouter(d Deps) http.Handler {
 	if d.Auth != nil {
 		d.mountV1(r)
 	}
-	if d.ARUSProvisionToken != "" {
+	arus := internal || !d.SplitDoors
+	if arus && d.ARUSProvisionToken != "" {
 		r.Route("/v1/integrations/arus", func(ir chi.Router) {
 			ir.Use(d.requireARUSProvisionToken)
 			ir.Get("/tenants/{tenant_id}", d.arusTenantStatus)
@@ -123,7 +138,7 @@ func NewRouter(d Deps) http.Handler {
 			ir.Post("/tenants/{tenant_id}/sso", d.arusTenantSSO)
 		})
 	}
-	if d.ARUSKeyToken != "" {
+	if arus && d.ARUSKeyToken != "" {
 		r.With(d.requireARUSKeyToken).Post("/v1/integrations/arus/tenants/{tenant_id}/api-key", d.arusIssueKey)
 		r.With(d.requireARUSKeyToken).Post("/v1/integrations/arus/tenants/{tenant_id}/approve", d.arusApprove)
 		r.With(d.requireARUSKeyToken).Post("/v1/integrations/arus/tenants/{tenant_id}/listener-setup", d.arusListenerSetup)

@@ -32,7 +32,7 @@ Kode: `VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, MERCHANT_NOT_ACTIVE, PAYMENT_M
 
 ## Pengamanan API: HMAC, allowlist IP, jalur ekosistem [api-sec]
 
-**Status: RANCANGAN. Belum ada kode. Tidak mengubah §0 Invarian** (khusus 7, 12: `merchant_id` dari identitas terautentikasi; secret dienkripsi at-rest, tampil sekali).
+**Status (8 Des 2026): Fase 1, 3, 4 dan allowlist IP sudah dikodekan (semua bawaan mati); Fase 2 menunggu uji rantai nyata. Tidak mengubah §0 Invarian** (khusus 7, 12: `merchant_id` dari identitas terautentikasi; secret dienkripsi at-rest, tampil sekali).
 
 ### Kondisi saat ini (diperiksa di kode, 7 Des 2026)
 - `/v1/*`: hanya `Authorization: Bearer epk_…` (hash tersimpan). Tidak ada tanda tangan per request dan tidak ada allowlist IP per key.
@@ -82,6 +82,15 @@ Kode: `VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, MERCHANT_NOT_ACTIVE, PAYMENT_M
 - `ecosystem`: Bearer tanpa HMAC **hanya diterima di pintu internal** (Fase 1). Di pintu publik, key bertanda `ecosystem` diperlakukan sebagai `external`. Membalik flag lewat DB atau dashboard saja **tidak** memberi pelonggaran.
 - Hanya admin platform yang dapat mengubah tipe, lewat sesi dashboard (bukan API key), maker ≠ checker, tercatat di audit. Owner merchant tidak dapat menaikkan key sendiri.
 - Key ekosistem tetap dibatasi scope (`payment:create`, `payment:read`), tanpa uang keluar.
+
+### Status implementasi (8 Des 2026)
+- **Fase 1:** `ERAPAY_INTERNAL_ADDR` menyalakan listener kedua (`NewInternalRouter`). Bila terisi, `/v1/integrations/arus/*` hanya ada di sana dan 404 di pintu publik; bila kosong perilaku lama tetap (log memberi peringatan). **ARUS saat ini memanggil lewat domain publik (`ERAPAY_BASE_URL`), jadi arahkan ke alamat internal dulu.** Rotasi token ARUS adalah langkah operasional (belum dilakukan).
+- **Fase 2:** `ERAPAY_CLIENT_IP_HEADER` dibaca hanya dari peer tepercaya. Uji rantai tunnel → proxy → EraPay **belum dilakukan**; allowlist IP dan batas per IP jangan diandalkan sebelum itu.
+- **Fase 3:** `ERAPAY_API_RATE_PER_KEY_MIN` / `_PER_IP_MIN` (memori per proses, tidak bergantung Redis). IP terakhir key dicatat; IP baru masuk `audit_logs` (`api_key.new_ip`). Notifikasi email ke owner/admin **belum ada** (hanya audit).
+- **Fase 4:** migrasi `0066`, header `X-Api-*`, nonce di Redis (SETNX, TTL 10 menit, dipesan setelah tanda tangan valid), Redis mati → `503 HMAC_UNAVAILABLE`. Rotasi key membawa tipe, allowlist, dan secret HMAC ke key baru.
+- **Tenant:** dashboard → Integrasi → API Keys → Keamanan (allowlist, mode, secret). API: `PUT /v1/api-keys/{id}/ip-allowlist`, `PUT .../hmac-mode`, `POST .../hmac-secret`.
+- **Platform:** `POST /v1/platform/api-keys/{id}/type-request` lalu `.../type-approve` oleh admin LAIN. Tidak ada UI panel untuk ini.
+- Perilaku `ecosystem`: melonggarkan `hmac_required` hanya di pintu internal; di pintu publik ia memakai mode key biasa, jadi membalik tipe tidak pernah melonggarkan apa pun.
 
 ### Di luar jangkauan
 Penyerang yang menguasai server EraPay (env, kode, DB sekaligus) menembus semua pengaman aplikasi, termasuk HMAC. Itu ditangani lewat keamanan host (akses SSH, pemisahan akun OS/DB antara ARUS dan EraPay), bukan dokumen ini.

@@ -12,6 +12,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
+	"net/netip"
 	"slices"
 	"strings"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/erayadigitalsolusindo/erapay/services/api/internal/audit"
+	"github.com/erayadigitalsolusindo/erapay/services/api/internal/secretbox"
 )
 
 var (
@@ -45,18 +47,28 @@ type Identity struct {
 	Environment string
 	Prefix      string
 	Scopes      []string
+	KeyType     string         // external | ecosystem
+	HMACMode    string         // bearer | hmac_optional | hmac_required
+	Allowlist   []netip.Prefix // kosong = semua IP
+	LastIP      string
 }
 
 type Key struct {
-	ID          string     `json:"id"`
-	Name        string     `json:"name"`
-	Environment string     `json:"environment"`
-	Prefix      string     `json:"prefix"`
-	Scopes      []string   `json:"scopes"`
-	CreatedAt   time.Time  `json:"created_at"`
-	ExpiresAt   *time.Time `json:"expires_at"`
-	RevokedAt   *time.Time `json:"revoked_at"`
-	LastUsedAt  *time.Time `json:"last_used_at"`
+	ID             string     `json:"id"`
+	Name           string     `json:"name"`
+	Environment    string     `json:"environment"`
+	Prefix         string     `json:"prefix"`
+	Scopes         []string   `json:"scopes"`
+	CreatedAt      time.Time  `json:"created_at"`
+	ExpiresAt      *time.Time `json:"expires_at"`
+	RevokedAt      *time.Time `json:"revoked_at"`
+	LastUsedAt     *time.Time `json:"last_used_at"`
+	KeyType        string     `json:"key_type"`
+	HMACMode       string     `json:"hmac_mode"`
+	HasHMACSecret  bool       `json:"hmac_configured"`
+	IPAllowlist    []string   `json:"ip_allowlist"`
+	LastIP         *string    `json:"last_ip"`
+	PendingKeyType *string    `json:"pending_key_type"`
 }
 
 // Issued is returned once; Secret (the full key) cannot be recovered later.
@@ -69,7 +81,11 @@ type Service struct {
 	db  *pgxpool.Pool
 	env string // "sandbox" | "production": the only environment this deployment issues/accepts
 	now func() time.Time
+	box *secretbox.Box // nil = secret HMAC tidak bisa dibuat (ERAPAY_ENCRYPTION_KEY kosong)
 }
+
+// SetBox mengaktifkan secret HMAC per key (disimpan terenkripsi).
+func (s *Service) SetBox(b *secretbox.Box) { s.box = b }
 
 func NewService(db *pgxpool.Pool, environment string) *Service {
 	return &Service{db: db, env: environment, now: time.Now}
@@ -204,7 +220,7 @@ func (s *Service) insert(ctx context.Context, tx pgx.Tx, in CreateInput, rotated
 		if err := sp.Commit(ctx); err != nil {
 			return Issued{}, err
 		}
-		k.Secret = full
+		k.Secret, k.KeyType, k.HMACMode, k.IPAllowlist = full, "external", "bearer", []string{}
 		return k, nil
 	}
 	return Issued{}, errors.New("could not allocate api key prefix")
@@ -216,44 +232,74 @@ func (s *Service) Verify(ctx context.Context, presented string) (*Identity, erro
 	if len(parts) != 4 || parts[0] != "epk" || len(parts[2]) != 8 || len(parts[3]) != 64 {
 		return nil, ErrInvalidKey
 	}
-	var (
-		id, mid, env string
-		sandbox      bool
-		hash         []byte
-		scopes       []string
-		last         *time.Time
-	)
-	err := s.db.QueryRow(ctx, `
-		SELECT k.id::text, k.merchant_id::text, k.environment, m.is_sandbox, k.secret_hash, k.scopes, k.last_used_at
-		FROM api_keys k JOIN merchants m ON m.id = k.merchant_id
-		WHERE k.prefix = $1 AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > $2)`,
-		parts[2], s.now()).Scan(&id, &mid, &env, &sandbox, &hash, &scopes, &last)
-	if errors.Is(err, pgx.ErrNoRows) {
+	r, err := s.load(ctx, parts[2])
+	if errors.Is(err, ErrInvalidKey) {
 		subtle.ConstantTimeCompare(hashSecret(parts[3]), hashSecret("x")) // keep timing similar
-		return nil, ErrInvalidKey
+		return nil, err
 	}
 	if err != nil {
 		return nil, err
 	}
-	// Sandbox and production keys never cross environments: the key text, the key row and the merchant
-	// must all agree, and a non-production server accepts only sandbox keys.
-	want := "production"
-	if sandbox || s.env != "production" {
-		want = "sandbox"
-	}
-	if subtle.ConstantTimeCompare(hashSecret(parts[3]), hash) != 1 || env != want || parts[1] != envTag(env) {
+	if subtle.ConstantTimeCompare(hashSecret(parts[3]), r.hash) != 1 || !s.envOK(r, parts[1]) {
 		return nil, ErrInvalidKey
 	}
-	if last == nil || s.now().Sub(*last) > touchEvery {
-		_, _ = s.db.Exec(ctx, `UPDATE api_keys SET last_used_at = $2 WHERE id = $1`, id, s.now())
+	return s.touch(ctx, r, parts[2]), nil
+}
+
+type keyRow struct {
+	id, mid, env, keyType, mode string
+	sandbox                     bool
+	hash, enc                   []byte
+	scopes, allow               []string
+	last                        *time.Time
+	lastIP                      *string
+}
+
+func (s *Service) load(ctx context.Context, prefix string) (*keyRow, error) {
+	var r keyRow
+	err := s.db.QueryRow(ctx, `
+		SELECT k.id::text, k.merchant_id::text, k.environment, m.is_sandbox, k.secret_hash, k.scopes, k.last_used_at,
+		       k.key_type, k.hmac_mode, k.hmac_secret_enc, k.ip_allowlist, k.last_ip
+		FROM api_keys k JOIN merchants m ON m.id = k.merchant_id
+		WHERE k.prefix = $1 AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > $2)`,
+		prefix, s.now()).Scan(&r.id, &r.mid, &r.env, &r.sandbox, &r.hash, &r.scopes, &r.last, &r.keyType, &r.mode, &r.enc, &r.allow, &r.lastIP)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrInvalidKey
 	}
-	return &Identity{KeyID: id, MerchantID: mid, Environment: env, Prefix: parts[2], Scopes: scopes}, nil
+	return &r, err
+}
+
+// envOK: sandbox and production keys never cross environments: the key text, the key row and the merchant
+// must all agree, and a non-production server accepts only sandbox keys.
+func (s *Service) envOK(r *keyRow, tag string) bool {
+	want := "production"
+	if r.sandbox || s.env != "production" {
+		want = "sandbox"
+	}
+	return r.env == want && tag == envTag(r.env)
+}
+
+func (s *Service) touch(ctx context.Context, r *keyRow, prefix string) *Identity {
+	if r.last == nil || s.now().Sub(*r.last) > touchEvery {
+		_, _ = s.db.Exec(ctx, `UPDATE api_keys SET last_used_at = $2 WHERE id = $1`, r.id, s.now())
+	}
+	id := &Identity{KeyID: r.id, MerchantID: r.mid, Environment: r.env, Prefix: prefix, Scopes: r.scopes, KeyType: r.keyType, HMACMode: r.mode}
+	if r.lastIP != nil {
+		id.LastIP = *r.lastIP
+	}
+	for _, c := range r.allow { // sudah divalidasi saat disimpan
+		if p, err := netip.ParsePrefix(c); err == nil {
+			id.Allowlist = append(id.Allowlist, p)
+		}
+	}
+	return id
 }
 
 // List returns the merchant's keys (never secrets), newest first.
 func (s *Service) List(ctx context.Context, merchantID string) ([]Key, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT id::text, name, environment, prefix, scopes, created_at, expires_at, revoked_at, last_used_at
+		SELECT id::text, name, environment, prefix, scopes, created_at, expires_at, revoked_at, last_used_at,
+		       key_type, hmac_mode, hmac_secret_enc IS NOT NULL, ip_allowlist, last_ip, pending_key_type
 		FROM api_keys WHERE merchant_id = $1 ORDER BY created_at DESC, id`, merchantID)
 	if err != nil {
 		return nil, err
@@ -340,10 +386,13 @@ func (s *Service) Rotate(ctx context.Context, merchantID, keyID, actor string, g
 	var name string
 	var scopes []string
 	var oldExp *time.Time
+	var keyType, mode string
+	var enc []byte
+	var allow []string
 	err = tx.QueryRow(ctx, `
-		SELECT name, scopes, expires_at FROM api_keys
+		SELECT name, scopes, expires_at, key_type, hmac_mode, hmac_secret_enc, ip_allowlist FROM api_keys
 		WHERE id = $1 AND merchant_id = $2 AND revoked_at IS NULL FOR UPDATE`,
-		keyID, merchantID).Scan(&name, &scopes, &oldExp)
+		keyID, merchantID).Scan(&name, &scopes, &oldExp, &keyType, &mode, &enc, &allow)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Issued{}, ErrNotFound
 	}
@@ -354,6 +403,25 @@ func (s *Service) Rotate(ctx context.Context, merchantID, keyID, actor string, g
 	if err != nil {
 		return Issued{}, err
 	}
+	// Rotasi tidak boleh melonggarkan pengaman: tipe, allowlist, dan secret HMAC ikut pindah ke key baru.
+	var newEnc []byte
+	if enc != nil {
+		if s.box == nil {
+			return Issued{}, ErrNoBox
+		}
+		plain, err := s.box.Open(enc, []byte(keyID))
+		if err != nil {
+			return Issued{}, err
+		}
+		if newEnc, err = s.box.Seal(plain, []byte(out.ID)); err != nil {
+			return Issued{}, err
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE api_keys SET key_type=$2, hmac_mode=$3, hmac_secret_enc=$4, ip_allowlist=$5 WHERE id=$1`,
+		out.ID, keyType, mode, newEnc, allow); err != nil {
+		return Issued{}, err
+	}
+	out.KeyType, out.HMACMode, out.HasHMACSecret, out.IPAllowlist = keyType, mode, newEnc != nil, allow
 	if grace == 0 {
 		err = s.revokeTx(ctx, tx, merchantID, keyID, "rotated")
 	} else {
