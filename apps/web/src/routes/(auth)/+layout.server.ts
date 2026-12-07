@@ -6,7 +6,7 @@ export const load: LayoutServerLoad = ({ cookies }) => {
 	const theme = cookies.get('erapay_theme');
 	const lang = cookies.get('erapay_lang');
 	return {
-		theme: (theme === 'dark' || theme === 'light' ? theme : 'system') as 'light' | 'dark' | 'system',
+		theme: (theme === 'dark' || theme === 'light' ? theme : 'dark') as 'light' | 'dark' | 'system',
 		lang: isLang(lang) ? lang : 'id'
 	};
 };

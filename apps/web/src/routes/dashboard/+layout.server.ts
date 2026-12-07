@@ -36,7 +36,7 @@ export const load: LayoutServerLoad = async ({ locals, cookies, fetch }) => {
 		menus,
 		sandbox,
 		user: locals.user,
-		theme: (theme === 'dark' || theme === 'light' ? theme : 'system') as 'light' | 'dark' | 'system',
+		theme: (theme === 'dark' || theme === 'light' ? theme : 'dark') as 'light' | 'dark' | 'system',
 		lang: isLang(lang) ? lang : 'id'
 	};
 };

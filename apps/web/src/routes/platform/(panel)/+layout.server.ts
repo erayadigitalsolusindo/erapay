@@ -13,7 +13,7 @@ export const load: LayoutServerLoad = async ({ locals, cookies, fetch }) => {
 	return {
 		menus,
 		user: locals.platformUser!,
-		theme: (theme === 'dark' || theme === 'light' ? theme : 'light') as 'light' | 'dark',
+		theme: (theme === 'dark' || theme === 'light' ? theme : 'dark') as 'light' | 'dark',
 		lang: isLang(lang) ? lang : 'id'
 	};
 };
