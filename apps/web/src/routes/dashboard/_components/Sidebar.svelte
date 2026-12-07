@@ -8,8 +8,8 @@
 	let { user, menus }: { user: { email: string; merchantId: string; permissions?: string[] }, menus?: string[] | null } = $props();
 	const i18n = getI18n();
 	const { t } = i18n;
-	// Urut abjad menurut label yang tampil (bahasa aktif).
-	const items = $derived(visible(user, menus).toSorted((a, b) => t(a.label).localeCompare(t(b.label), i18n.locale)));
+	// Urutan mengikuti nav.ts. Merchant saya & Status akun ada di menu profil (Header).
+	const items = $derived(visible(user, menus).filter((n) => n.href !== '/dashboard/merchant' && n.href !== '/dashboard/onboarding'));
 	const current = $derived(aktif(page.url.pathname));
 </script>
 

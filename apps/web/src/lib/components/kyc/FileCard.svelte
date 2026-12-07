@@ -56,9 +56,9 @@
 </script>
 
 <div class="w-full">
-	<label class="mb-1.5 block text-[13px] font-semibold text-[#1A2530]">{label}</label>
+	<label class="mb-1 block text-[12px] font-semibold text-[#1A2530]">{label}</label>
 	{#if locked && !file}
-		<div class="rounded-md border border-dashed border-[#CBD2D9] bg-[#F4F7FA] px-4 py-3 text-[13px] text-[#7A8894]">
+		<div class="rounded-md border border-dashed border-[#CBD2D9] bg-[#F4F7FA] px-3 py-2 text-[12px] text-[#7A8894]">
 			{t('ky.file.locked')}
 		</div>
 	{:else if file}
@@ -70,10 +70,10 @@
 					aria-label={t('ky.file.zoom', { label })}
 					onclick={() => (zoom = true)}
 				>
-					<img src={thumb} alt={t('ky.file.preview', { label })} class="h-32 w-full object-contain" />
+					<img src={thumb} alt={t('ky.file.preview', { label })} class="h-24 w-full object-contain" />
 				</button>
 			{/if}
-			<div class="flex items-center gap-3 px-3 py-2.5">
+			<div class="flex items-center gap-3 px-3 py-1.5">
 				{#if !thumb}
 					<span class="grid size-9 shrink-0 place-items-center rounded bg-[#F4F7FA] text-[#D32F2F]">
 						<svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -112,20 +112,20 @@
 	{:else}
 		<button
 			type="button"
-			class="flex w-full flex-col items-center gap-1.5 rounded-md border-2 border-dashed px-4 py-6 text-center transition hover:border-[#D32F2F]/60 hover:bg-[#F4F7FA]
+			class="flex w-full items-center gap-2.5 rounded-md border-2 border-dashed px-3 py-2 text-left transition hover:border-[#D32F2F]/60 hover:bg-[#F4F7FA]
 				{error || localErr ? 'border-[#D32F2F]' : 'border-[#CBD2D9]'}
 				{locked ? 'pointer-events-none opacity-60' : 'cursor-pointer'}"
 			onclick={() => input?.click()}
 		>
-			<span class="grid size-9 place-items-center rounded-full bg-[#FDECEC] text-[#D32F2F]">
+			<span class="grid size-8 shrink-0 place-items-center rounded-full bg-[#FDECEC] text-[#D32F2F]">
 				<svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="1.8">
 					<path d="M12 16V4" /><path d="m7 9 5-5 5 5" /><path d="M4 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" />
 				</svg>
 			</span>
-			<span class="text-[13px] font-semibold text-[#1A2530]">
-				{uploading ? t('ky.file.uploadingCap') : t('ky.file.upload')}
+			<span class="min-w-0">
+				<span class="block text-[12px] font-semibold text-[#1A2530]">{uploading ? t('ky.file.uploadingCap') : t('ky.file.upload')}</span>
+				<span class="block text-[11px] text-[#7A8894]">{hint}</span>
 			</span>
-			<span class="text-[11px] text-[#7A8894]">{hint}</span>
 		</button>
 		<input
 			type="file"

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"github.com/google/uuid"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -142,15 +143,14 @@ func TestPlatformPortalAndSeparation(t *testing.T) {
 		t.Fatalf("platform admin/roles: %d", r.StatusCode)
 	}
 
-	// The dashboard-mounted RBAC route is gone (moved to the panel): with a real
-	// dashboard session the path must 404 (the old route required rbac:manage).
+	// Akun platform tidak boleh masuk lewat login dashboard (hanya lewat panel) dan tidak mendapat sesi dashboard.
 	dl := w.do(t, &http.Client{}, "POST", "/v1/auth/login",
 		`{"email":"dewa@erapay.test","password":"`+itPW+`"}`, nil)
-	dTok := readCookie(dl, sessionCookie)
-	if dTok == "" {
-		t.Fatalf("no dashboard session from /v1/auth/login (%d)", dl.StatusCode)
+	if dl.StatusCode != 401 || readCookie(dl, sessionCookie) != "" {
+		t.Fatalf("platform account must be refused at dashboard login: %d", dl.StatusCode)
 	}
-	if r := w.do(t, &http.Client{}, "GET", "/v1/admin/roles", "", map[string]string{"Cookie": sessionCookie + "=" + dTok}); r.StatusCode != 404 {
+	// The dashboard-mounted RBAC route is gone (moved to the panel): the path must 404.
+	if r := w.do(t, &http.Client{}, "GET", "/v1/admin/roles", "", map[string]string{"Cookie": sessionCookie + "=" + tok}); r.StatusCode != 404 {
 		t.Fatalf("old /v1/admin/roles should be gone: %d", r.StatusCode)
 	}
 
@@ -176,7 +176,7 @@ func TestPlatformPortalAndSeparation(t *testing.T) {
 	if r := w.do(t, &http.Client{}, "GET", "/v1/platform/merchants", "", ck); r.StatusCode != 200 {
 		t.Fatalf("staff read: %d", r.StatusCode)
 	}
-	if r := w.do(t, &http.Client{}, "POST", "/v1/platform/impersonate", `{}`, ck); r.StatusCode != 403 {
+	if r := w.do(t, &http.Client{}, "POST", "/v1/platform/impersonate", `{"merchant_id":"`+uuid.NewString()+`","reason":"uji akses staf tanpa izin"}`, ck); r.StatusCode != 403 {
 		t.Fatalf("staff write: %d", r.StatusCode)
 	}
 }

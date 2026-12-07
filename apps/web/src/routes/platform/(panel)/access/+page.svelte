@@ -95,7 +95,7 @@
 			<div>
 				<div class="font-mono text-[10px] tracking-[.18em] text-merah uppercase">rbac · iam</div>
 				<h1 class="font-display mt-1 text-xl font-extrabold">{t('pf2.ac.title')}</h1>
-				<p class="muted mt-1 max-w-2xl text-xs leading-relaxed">{t('pf2.ac.sub')}</p>
+				<p class="muted mt-1 text-xs leading-relaxed">{t('pf2.ac.sub')}</p>
 			</div>
 			<div class="font-mono text-[11px] text-ink/70">
 				{t('pf2.ac.stat', { u: users.length, r: roles.length, p: permissions.length, g: rolePermissions.length })}

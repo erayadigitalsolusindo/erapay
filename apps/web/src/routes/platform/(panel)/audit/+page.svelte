@@ -59,7 +59,7 @@
 	<div class="flex flex-wrap items-end justify-between gap-3">
 		<div>
 			<h1 class="font-display text-2xl font-extrabold">{t('pf.nav.audit')}</h1>
-			<p class="muted mt-1 max-w-2xl text-[13px]">{t('pf.au.sub')}</p>
+			<p class="muted mt-1 text-[13px]">{t('pf.au.sub')}</p>
 		</div>
 		<form method="GET" class="flex flex-wrap items-center gap-2">
 			<Combobox id="audit-prefix" name="prefix" class="w-48" value={data.prefix} options={[

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -14,6 +15,9 @@ type TestResult struct {
 	HTTPStatus int    `json:"http_status"`
 	LatencyMS  int    `json:"latency_ms"`
 	Error      string `json:"error,omitempty"` // short category (see outcome.errKind), never raw error text
+	// What the receiver answered (first 1 KiB, as text), so the merchant can see why a test failed.
+	ContentType string `json:"content_type,omitempty"`
+	Body        string `json:"body,omitempty"`
 }
 
 // TestEndpoint sends one signed `webhook.test` event to an active endpoint and reports the answer.
@@ -47,7 +51,11 @@ func (s *Service) TestEndpoint(ctx context.Context, merchantID, id string) (Test
 		return TestResult{}, err
 	}
 	o := s.post(ctx, url, string(secret), job{eventID: eventID}, body)
-	return TestResult{OK: o.errKind == "", HTTPStatus: o.httpStatus, LatencyMS: o.latencyMS, Error: o.errKind}, nil
+	if len(o.body) > 1024 {
+		o.body = o.body[:1024]
+	}
+	return TestResult{OK: o.errKind == "", HTTPStatus: o.httpStatus, LatencyMS: o.latencyMS, Error: o.errKind,
+		ContentType: o.ctype, Body: strings.ToValidUTF8(string(o.body), "�")}, nil
 }
 
 func randUUID() (string, error) {

@@ -6,18 +6,19 @@
 	import { notify } from '../../../lib/ui/dialog.svelte';
 	import Modal from '../../../lib/components/Modal.svelte';
 	import HackerScene from '../../../lib/components/HackerScene.svelte';
+	import DatePicker from '../../../lib/components/DatePicker.svelte';
 
 	let { data } = $props();
 	const i18n = getI18n();
 	const { t } = i18n;
 
 	const profile = $derived(data.profile);
-	type Tab = 'profile' | 'identity' | 'password' | 'mfa';
+	type Tab = 'profile' | 'password' | 'mfa';
+	const TABS: Tab[] = ['profile', 'password', 'mfa'];
 	let tab = $state<Tab>('profile');
 	let dir = $state(1);
-	// Tab identitas hanya ada untuk pengguna merchant (data dari /v1/merchant/identity/edit).
+	// Bagian identitas (di tab profil) hanya untuk pengguna merchant (data dari /v1/merchant/identity/edit).
 	const own = $derived(data.ownIdentity);
-	const TABS = $derived<Tab[]>(own ? ['profile', 'identity', 'password', 'mfa'] : ['profile', 'password', 'mfa']);
 	function go(next: Tab) {
 		dir = TABS.indexOf(next) >= TABS.indexOf(tab) ? 1 : -1;
 		tab = next;
@@ -56,10 +57,15 @@
 	let phone = $state(profile?.phone ?? '');
 	let savingProfile = $state(false);
 	let savedPulse = $state(false);
-	const dirty = $derived(!!profile && (fullName.trim() !== profile.full_name || phone.trim() !== profile.phone));
+	const dirty = $derived(!!profile && (fullName.trim() !== (profile.full_name ?? '') || phone.trim() !== (profile.phone ?? '')));
+	// Isi ulang form tiap data server berubah (sesudah simpan/invalidate), supaya form tidak mengirim nilai basi
+	// yang menimpa perubahan dari tab/sesi lain.
+	$effect(() => {
+		fullName = profile?.full_name ?? '';
+		phone = profile?.phone ?? '';
+	});
 
 	// ---------- identitas ----------
-	const isBiz = $derived(own?.account_type === 'business');
 	// svelte-ignore state_referenced_locally
 	let idf = $state({
 		id_number: own?.identity?.id_number ?? '',
@@ -67,17 +73,21 @@
 		date_of_birth: own?.identity?.date_of_birth ?? '',
 		gender: own?.identity?.gender ?? '',
 		address: own?.identity?.address ?? '',
-		npwp: own?.identity?.npwp ?? '',
-		business_npwp: own?.identity?.business_npwp ?? '',
-		business_nib: own?.identity?.business_nib ?? ''
+		npwp: own?.identity?.npwp ?? ''
 	});
-	let savingId = $state(false);
+	$effect(() => {
+		const i = own?.identity;
+		idf = { id_number: i?.id_number ?? '', place_of_birth: i?.place_of_birth ?? '', date_of_birth: i?.date_of_birth ?? '', gender: i?.gender ?? '', address: i?.address ?? '', npwp: i?.npwp ?? '' };
+	});
 	const onlyDigits = (v: string) => v.replace(/\D/g, '');
 	const idLocked = $derived(!!own && !own.editable);
-	// Kolom wajib agar dinilai lengkap: sama dengan aturan server (akun bisnis juga butuh NPWP badan & NIB).
-	const missing = $derived(
-		[idf.id_number, idf.place_of_birth, idf.date_of_birth, idf.gender, idf.address, ...(isBiz ? [idf.business_npwp, idf.business_nib] : [])].filter((v) => !v).length
-	);
+	// Kolom wajib pemilik; data badan usaha dikelola di KYC, bukan di sini.
+	const missing = $derived([idf.id_number, idf.place_of_birth, idf.date_of_birth, idf.gender, idf.address].filter((v) => !v).length);
+	const idDirty = $derived(!!own && !idLocked && (Object.keys(idf) as (keyof typeof idf)[]).some((k) => idf[k] !== (own.identity?.[k] ?? '')));
+	// Batas umur sama dengan server (17–120 tahun).
+	const now = new Date().toISOString().slice(0, 10);
+	const dobMax = `${+now.slice(0, 4) - 17}${now.slice(4)}`;
+	const dobMin = `${+now.slice(0, 4) - 120}${now.slice(4)}`;
 
 	// ---------- kata sandi ----------
 	let curPw = $state('');
@@ -169,14 +179,13 @@
 	};
 
 	const onProfile = (res: any, kind: string) => {
-		if (kind === 'failure') return notify('danger', res.message ?? t('pr.err'));
+		if (kind === 'failure') {
+			if (res.section === 'identity') return notify('danger', res.code === 'INVALID_STATE' ? t('pr.id.locked') : t('pr.id.failed', { msg: res.message ?? '' }));
+			return notify('danger', res.message ?? t('pr.err'));
+		}
 		notify('success', t('pr.saved'));
 		savedPulse = true;
 		setTimeout(() => (savedPulse = false), 1400);
-	};
-	const onIdentity = (res: any, kind: string) => {
-		if (kind === 'failure') return notify('danger', res.code === 'INVALID_STATE' ? t('pr.id.locked') : t('pr.id.failed', { msg: res.message ?? '' }));
-		notify('success', t('pr.id.saved'));
 	};
 	const onPassword = (res: any, kind: string) => {
 		if (kind === 'failure') {
@@ -218,123 +227,204 @@
 		proof = null;
 	};
 
-	const inputCls =
-		'w-full rounded-xl border border-ink/15 bg-surface px-3.5 py-3 text-sm outline-none transition focus:border-merah focus:ring-4 focus:ring-merah/15';
-	const btnCls =
-		'inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold transition focus-visible:ring-4 focus-visible:ring-emas/60 disabled:cursor-not-allowed disabled:opacity-50';
+	// Kelas padat panel admin (app.css: .inp/.btn) agar sejalan dengan halaman dashboard lain.
+	const inputCls = 'inp';
+	const btnCls = 'btn disabled:cursor-not-allowed disabled:opacity-50';
+	const lblCls = 'lbl';
 </script>
 
 <svelte:head><title>{t('pr.title')} · EraPay</title></svelte:head>
 
 {#if !profile}
-	<p class="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800" role="alert">{t('pr.loadFail')}</p>
+	<p class="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800" role="alert">{t('pr.loadFail')}</p>
 {:else}
-	<div class="mx-auto max-w-5xl space-y-6">
-		<!-- ============ HERO ============ -->
-		<header class="hero relative overflow-hidden rounded-3xl bg-gradient-to-br from-merah-gelap via-merah-tua to-merah p-6 text-white shadow-lg sm:p-8">
-			<div class="pola pointer-events-none absolute inset-0 opacity-60"></div>
-			<div class="orb orb-a"></div>
-			<div class="orb orb-b"></div>
-			<div class="relative flex flex-wrap items-center justify-between gap-6">
-				<div class="flex min-w-0 items-center gap-5">
-					<div class="avatar relative grid size-20 shrink-0 place-items-center rounded-full sm:size-24">
-						<span class="avatar-ring"></span>
-						<span class="relative grid size-[calc(100%-8px)] place-items-center rounded-full bg-merah-gelap font-display text-2xl font-extrabold sm:text-3xl">{inisial}</span>
-					</div>
-					<div class="min-w-0">
-						<h1 class="font-display truncate text-2xl font-extrabold sm:text-3xl">{nama}</h1>
-						<p class="mt-1 truncate text-sm text-white/80">{profile.email}</p>
-						<div class="mt-3 flex flex-wrap gap-2">
-							<span class="rounded-full px-3 py-1 text-[11px] font-bold {profile.email_verified ? 'bg-emerald-400/20 text-emerald-100' : 'bg-amber-400/25 text-amber-100'}">
-								{profile.email_verified ? '✓ ' + t('pr.verified') : '! ' + t('pr.unverified')}
-							</span>
-							<span class="rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold">{t('pr.since', { date: fmtDay(profile.created_at) })}</span>
+	<div class="grid items-start gap-3 lg:grid-cols-[260px_minmax(0,1fr)]">
+		<!-- ============ RINGKASAN AKUN ============ -->
+		<aside class="space-y-3 lg:sticky lg:top-3">
+			<div class="card hero overflow-hidden">
+				<div class="relative overflow-hidden bg-gradient-to-br from-merah-gelap via-merah-tua to-merah px-3.5 py-3 text-white">
+					<div class="pola-kawung pointer-events-none absolute inset-0 opacity-50"></div>
+					<div class="relative flex items-center gap-3">
+						<div class="relative grid size-12 shrink-0 place-items-center rounded-full">
+							<span class="avatar-ring"></span>
+							<span class="relative grid size-[calc(100%-5px)] place-items-center rounded-full bg-merah-gelap font-display text-base font-extrabold">{inisial}</span>
+						</div>
+						<div class="min-w-0">
+							<h1 class="font-display truncate text-base leading-tight font-extrabold">{nama}</h1>
+							<p class="truncate text-[11px] text-white/80">{profile.email}</p>
 						</div>
 					</div>
 				</div>
-
-				<!-- cincin skor -->
-				<div class="flex items-center gap-4 rounded-2xl bg-black/20 p-4 backdrop-blur-sm">
-					<div class="relative size-24">
-						<svg viewBox="0 0 100 100" class="-rotate-90" aria-hidden="true">
-							<circle cx="50" cy="50" r={R} fill="none" stroke="currentColor" stroke-opacity="0.18" stroke-width="9" />
-							<circle cx="50" cy="50" r={R} fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" class="{tone} ring-fill" stroke-dasharray={C} stroke-dashoffset={C - (C * pct) / 100} />
-						</svg>
-						<div class="absolute inset-0 grid place-items-center text-center">
-							<div><div class="font-mono text-xl font-bold">{pct}%</div></div>
+				<dl class="divide-y divide-ink/10 px-3.5 text-xs">
+					<div class="flex items-center justify-between gap-2 py-2">
+						<dt class="muted">{t('pr.f.email')}</dt>
+						<dd class="pill {profile.email_verified ? 'bg-emerald-500/15 text-emerald-700' : 'bg-amber-500/20 text-amber-700'}">{profile.email_verified ? '✓ ' + t('pr.verified') : '! ' + t('pr.unverified')}</dd>
+					</div>
+					<div class="flex items-center justify-between gap-2 py-2">
+						<dt class="muted">{t('pr.f.phone')}</dt>
+						<dd class="truncate font-mono font-bold">{profile.phone || '—'}</dd>
+					</div>
+					<div class="flex items-start justify-between gap-2 py-2">
+						<dt class="muted">{t('pr.tab.mfa')}</dt>
+						<dd class="text-right">
+							<span class="pill {profile.mfa_enabled ? 'bg-emerald-500/15 text-emerald-700' : 'bg-ink/10 text-ink/70'}">{profile.mfa_enabled ? t('pr.mfa.on') : t('pr.mfa.off')}</span>
+							{#if profile.mfa_enabled}<span class="muted mt-0.5 block text-[10px]">{t('pr.mfa.left', { n: profile.recovery_codes_left })}</span>{/if}
+						</dd>
+					</div>
+					{#if own}
+						<div class="flex items-center justify-between gap-2 py-2">
+							<dt class="muted">{t('pr.tab.identity')}</dt>
+							<dd class="pill {missing === 0 ? 'bg-emerald-500/15 text-emerald-700' : 'bg-amber-500/20 text-amber-700'}">{missing === 0 ? t('pr.id.complete') : t('pr.id.incomplete', { n: missing })}</dd>
 						</div>
-					</div>
-					<div>
-						<div class="text-[11px] font-bold tracking-wider text-white/70 uppercase">{t('pr.score')}</div>
-						<div class="text-base font-extrabold">{scoreLabel}</div>
-						<ul class="mt-1.5 space-y-0.5">
-							{#each checks as c (c.k)}
-								<li class="flex items-center gap-1.5 text-[11px] {c.ok ? 'text-emerald-200' : 'text-white/60'}">
-									<span class="grid size-3.5 place-items-center rounded-full text-[9px] font-bold {c.ok ? 'bg-emerald-400 text-merah-gelap' : 'bg-white/20'}">{c.ok ? '✓' : ''}</span>
-									{t(c.k as any)}
-								</li>
-							{/each}
-						</ul>
-					</div>
+					{/if}
+				</dl>
+				<p class="muted border-t border-ink/10 px-3.5 py-2 text-[11px]">{t('pr.since', { date: fmtDay(profile.created_at) })}</p>
+			</div>
+
+			<!-- skor keamanan -->
+			<div class="card flex items-center gap-3 p-3">
+				<div class="relative size-14 shrink-0">
+					<svg viewBox="0 0 100 100" class="-rotate-90" aria-hidden="true">
+						<circle cx="50" cy="50" r={R} fill="none" stroke="currentColor" stroke-opacity="0.12" stroke-width="10" />
+						<circle cx="50" cy="50" r={R} fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round" class="{tone} ring-fill" stroke-dasharray={C} stroke-dashoffset={C - (C * pct) / 100} />
+					</svg>
+					<div class="absolute inset-0 grid place-items-center font-mono text-xs font-bold">{pct}%</div>
+				</div>
+				<div class="min-w-0">
+					<div class="muted text-[10px] font-bold tracking-wider uppercase">{t('pr.score')}</div>
+					<div class="text-sm leading-tight font-extrabold">{scoreLabel}</div>
+					<ul class="mt-1 space-y-px">
+						{#each checks as c (c.k)}
+							<li class="flex items-center gap-1.5 text-[11px] {c.ok ? '' : 'muted'}">
+								<span class="grid size-3 shrink-0 place-items-center rounded-full text-[8px] font-bold {c.ok ? 'bg-emerald-500 text-white' : 'bg-ink/15'}">{c.ok ? '✓' : ''}</span>
+								<span class="truncate">{t(c.k as any)}</span>
+							</li>
+						{/each}
+					</ul>
 				</div>
 			</div>
-		</header>
+		</aside>
 
-		<!-- ============ TAB ============ -->
-		<div class="card p-1.5" role="tablist">
-			<div class="relative grid gap-1" style:grid-template-columns={`repeat(${TABS.length}, minmax(0, 1fr))`}>
-				<span class="tab-pill" style:width={`calc((100% - ${(TABS.length - 1) * 0.25}rem) / ${TABS.length})`} style:transform={`translateX(calc(${TABS.indexOf(tab)} * (100% + 0.25rem)))`} aria-hidden="true"></span>
-				{#each TABS as k (k)}
-					<button
-						type="button"
-						role="tab"
-						aria-selected={tab === k}
-						class="relative z-10 flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-xs font-bold transition aria-selected:text-white sm:text-sm {tab === k ? '' : 'text-ink/70 hover:text-ink'}"
-						onclick={() => go(k)}
-					>
-						{#if k === 'profile'}
-							<svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
-						{:else if k === 'identity'}
-							<svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" /><circle cx="9" cy="11" r="2.2" /><path d="M5.8 16c.6-1.6 1.8-2.4 3.2-2.4s2.6.8 3.2 2.4M14.5 10h4M14.5 13h3" /></svg>
-						{:else if k === 'password'}
-							<svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
-						{:else}
-							<svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.2 2.8 7.4 7 9 4.2-1.6 7-4.8 7-9V6l-7-3Z" /><path d="m9 12 2 2 4-4" /></svg>
-						{/if}
-						<span class="truncate">{t(`pr.tab.${k}` as any)}</span>
-						{#if k === 'mfa' && profile.mfa_enabled}<span class="size-2 rounded-full bg-emerald-400"></span>{/if}
-					</button>
-				{/each}
+		<!-- ============ TAB + ISI ============ -->
+		<div class="card">
+			<div class="rounded-t-lg border-b border-ink/10 bg-page p-1" role="tablist">
+				<div class="relative grid gap-1" style:grid-template-columns={`repeat(${TABS.length}, minmax(0, 1fr))`}>
+					<span class="tab-pill" style:width={`calc((100% - ${(TABS.length - 1) * 0.25}rem) / ${TABS.length})`} style:transform={`translateX(calc(${TABS.indexOf(tab)} * (100% + 0.25rem)))`} aria-hidden="true"></span>
+					{#each TABS as k (k)}
+						<button
+							type="button"
+							role="tab"
+							aria-selected={tab === k}
+							class="relative z-10 flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-bold transition aria-selected:text-white {tab === k ? '' : 'text-ink/70 hover:text-ink'}"
+							onclick={() => go(k)}
+						>
+							{#if k === 'profile'}
+								<svg class="size-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
+							{:else if k === 'password'}
+								<svg class="size-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+							{:else}
+								<svg class="size-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.2 2.8 7.4 7 9 4.2-1.6 7-4.8 7-9V6l-7-3Z" /><path d="m9 12 2 2 4-4" /></svg>
+							{/if}
+							<span class="hidden truncate sm:inline">{t(`pr.tab.${k}` as any)}</span>
+							{#if k === 'mfa' && profile.mfa_enabled}<span class="size-1.5 shrink-0 rounded-full bg-emerald-400"></span>{/if}
+						</button>
+					{/each}
+				</div>
 			</div>
-		</div>
 
-		<!-- ============ ISI ============ -->
-		<div class="relative">
 			{#key tab}
-				<section in:fly={{ x: d(28) * dir, duration: d(320), delay: d(60) }} out:fade={{ duration: d(90) }} class="card p-6 sm:p-8">
-					<!-- ---- PROFIL ---- -->
+				<section in:fly={{ x: d(20) * dir, duration: d(260) }} class="p-4">
+					<!-- ---- PROFIL + IDENTITAS ---- -->
 					{#if tab === 'profile'}
-						<form method="POST" action="?/saveProfile" use:enhance={run((v) => (savingProfile = v), onProfile)} class="grid gap-6 sm:grid-cols-2">
-							<div class="sm:col-span-2">
-								<label class="mb-1.5 block text-xs font-bold" for="pr-name">{t('pr.f.name')}</label>
-								<input id="pr-name" name="full_name" class={inputCls} placeholder={t('pr.f.namePh')} maxlength="100" autocomplete="name" bind:value={fullName} />
-							</div>
+						<form method="POST" action="?/saveProfile" use:enhance={run((v) => (savingProfile = v), onProfile)} class="space-y-4">
+							<input type="hidden" name="profile_dirty" value={dirty ? '1' : ''} />
+							<input type="hidden" name="id_dirty" value={idDirty ? '1' : ''} />
 							<div>
-								<label class="mb-1.5 block text-xs font-bold" for="pr-email">{t('pr.f.email')}</label>
-								<input id="pr-email" class="{inputCls} cursor-not-allowed bg-ink/5 font-mono text-xs" value={profile.email} readonly aria-describedby="pr-email-h" />
-								<p id="pr-email-h" class="muted mt-1.5 text-[11px]">{t('pr.f.emailHint')}</p>
+								<h3 class="mb-2 font-mono text-[10px] font-bold tracking-[.16em] text-merah uppercase">{t('pr.tab.profile')}</h3>
+								<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+									<div>
+										<label class={lblCls} for="pr-name">{t('pr.f.name')}</label>
+										<input id="pr-name" name="full_name" class={inputCls} placeholder={t('pr.f.namePh')} maxlength="100" autocomplete="name" bind:value={fullName} />
+									</div>
+									<div>
+										<label class={lblCls} for="pr-phone">{t('pr.f.phone')}</label>
+										<input id="pr-phone" name="phone" type="tel" class={inputCls} placeholder={t('pr.f.phonePh')} maxlength="32" autocomplete="tel" bind:value={phone} />
+									</div>
+									<div class="sm:col-span-2 lg:col-span-1">
+										<label class={lblCls} for="pr-email">{t('pr.f.email')}</label>
+										<input id="pr-email" class="{inputCls} cursor-not-allowed bg-ink/5 font-mono text-xs" value={profile.email} readonly aria-describedby="pr-email-h" />
+										<p id="pr-email-h" class="muted mt-0.5 text-[11px]">{t('pr.f.emailHint')}</p>
+									</div>
+								</div>
 							</div>
-							<div>
-								<label class="mb-1.5 block text-xs font-bold" for="pr-phone">{t('pr.f.phone')}</label>
-								<input id="pr-phone" name="phone" type="tel" class={inputCls} placeholder={t('pr.f.phonePh')} maxlength="32" autocomplete="tel" bind:value={phone} />
-							</div>
-							<div class="flex items-center gap-3 sm:col-span-2">
-								<button type="submit" disabled={savingProfile || !dirty} class="{btnCls} btn-shine bg-merah text-white hover:bg-merah-tua">
+
+							{#if own}
+								<div class="border-t border-ink/10 pt-3">
+									<div class="mb-2 flex flex-wrap items-start justify-between gap-2">
+										<div class="max-w-2xl">
+											<h3 class="font-mono text-[10px] font-bold tracking-[.16em] text-merah uppercase">{t('pr.id.title')}</h3>
+											<p class="muted text-[11px] leading-snug">{t('pr.id.sub')}</p>
+										</div>
+										<span class="pill flex items-center gap-1.5 {missing === 0 ? 'bg-emerald-500/15 text-emerald-700' : 'bg-amber-500/20 text-amber-700'}">
+											<span class="size-1.5 rounded-full {missing === 0 ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
+											{missing === 0 ? t('pr.id.complete') : t('pr.id.incomplete', { n: missing })}
+										</span>
+									</div>
+
+									{#if idLocked}
+										<p class="mb-3 flex items-start gap-2 rounded-md border border-emas/50 bg-emas/10 px-3 py-2 text-xs font-semibold" role="status">
+											<svg class="mt-0.5 size-3.5 shrink-0 text-amber-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+											{t('pr.id.locked')}
+										</p>
+									{/if}
+
+									<fieldset disabled={idLocked || savingProfile} class="grid gap-3 disabled:opacity-80 sm:grid-cols-2 lg:grid-cols-4">
+										<!-- Tidak diedit di sini, tapi PUT identitas menimpa semua kolom: kirim nilai yang ada. -->
+										<input type="hidden" name="business_npwp" value={own.identity?.business_npwp ?? ''} />
+										<input type="hidden" name="business_nib" value={own.identity?.business_nib ?? ''} />
+										<div>
+											<label class={lblCls} for="id-nik">{t('pr.id.nik')}</label>
+											<input id="id-nik" name="id_number" inputmode="numeric" maxlength="16" autocomplete="off" class="{inputCls} font-mono tracking-wider" value={idf.id_number} oninput={(e) => (idf.id_number = onlyDigits((e.target as HTMLInputElement).value))} />
+											<div class="mt-1 h-0.5 overflow-hidden rounded-full bg-ink/10"><div class="h-full rounded-full transition-all duration-300 {idf.id_number.length === 16 ? 'bg-emerald-500' : 'bg-merah'}" style:width={`${(idf.id_number.length / 16) * 100}%`}></div></div>
+										</div>
+										<div>
+											<label class={lblCls} for="id-npwp">{t('pr.id.npwp')}</label>
+											<input id="id-npwp" name="npwp" inputmode="numeric" maxlength="16" autocomplete="off" class="{inputCls} font-mono tracking-wider" value={idf.npwp} oninput={(e) => (idf.npwp = onlyDigits((e.target as HTMLInputElement).value))} />
+										</div>
+										<div>
+											<label class={lblCls} for="id-pob">{t('pr.id.pob')}</label>
+											<input id="id-pob" name="place_of_birth" maxlength="100" class={inputCls} bind:value={idf.place_of_birth} />
+										</div>
+										<div>
+											<label class={lblCls} for="id-dob">{t('pr.id.dob')}</label>
+											<DatePicker id="id-dob" name="date_of_birth" align="right" min={dobMin} max={dobMax} bind:value={idf.date_of_birth} />
+										</div>
+										<div>
+											<span class={lblCls} id="id-gender-l">{t('pr.id.gender')}</span>
+											<div class="grid grid-cols-2 gap-2" role="radiogroup" aria-labelledby="id-gender-l">
+												{#each [['male', 'pr.id.male'], ['female', 'pr.id.female']] as [v, k] (v)}
+													<label class="flex cursor-pointer items-center justify-center rounded-md border px-2 py-1.5 text-xs font-bold transition has-[:checked]:border-merah has-[:checked]:bg-merah/10 has-[:checked]:text-merah {idf.gender === v ? 'border-merah' : 'border-ink/25 hover:bg-ink/5'}">
+														<input type="radio" name="gender" value={v} class="sr-only" bind:group={idf.gender} />
+														{t(k as any)}
+													</label>
+												{/each}
+											</div>
+										</div>
+										<div class="lg:col-span-3">
+											<label class={lblCls} for="id-addr">{t('pr.id.address')}</label>
+											<textarea id="id-addr" name="address" rows="2" maxlength="255" class={inputCls} bind:value={idf.address}></textarea>
+										</div>
+									</fieldset>
+								</div>
+							{/if}
+
+							<div class="flex items-center gap-3 border-t border-ink/10 pt-3">
+								<button type="submit" disabled={savingProfile || (!dirty && !idDirty)} class="{btnCls} btn-red btn-shine">
 									{#if savingProfile}<span class="spinner"></span>{t('pr.f.saving')}{:else}{t('pr.f.save')}{/if}
 								</button>
 								{#if savedPulse}
-									<span in:scale={{ duration: d(260), start: 0.5 }} out:fade class="flex items-center gap-1.5 text-sm font-bold text-emerald-600">
-										<svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path class="draw" d="m5 12 5 5 9-10" /></svg>
+									<span in:scale={{ duration: d(260), start: 0.5 }} out:fade class="flex items-center gap-1 text-xs font-bold text-emerald-600">
+										<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path class="draw" d="m5 12 5 5 9-10" /></svg>
 										{t('pr.saved')}
 									</span>
 								{/if}
@@ -342,141 +432,58 @@
 						</form>
 					{/if}
 
-					<!-- ---- IDENTITAS ---- -->
-					{#if tab === 'identity' && own}
-						<form method="POST" action="?/saveIdentity" use:enhance={run((v) => (savingId = v), onIdentity)} class="space-y-7">
-							<div class="flex flex-wrap items-start justify-between gap-3">
-								<div class="max-w-xl">
-									<h2 class="font-display text-lg font-extrabold">{t('pr.id.title')}</h2>
-									<p class="muted mt-1 text-xs leading-relaxed">{t('pr.id.sub')}</p>
-								</div>
-								<span class="flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] font-bold {missing === 0 ? 'bg-emerald-500/15 text-emerald-700' : 'bg-amber-500/20 text-amber-700'}">
-									<span class="size-2 rounded-full {missing === 0 ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
-									{missing === 0 ? t('pr.id.complete') : t('pr.id.incomplete', { n: missing })}
-								</span>
-							</div>
-
-							{#if idLocked}
-								<p class="flex items-start gap-2.5 rounded-xl border border-emas/50 bg-emas/10 px-4 py-3 text-xs font-semibold" role="status">
-									<svg class="mt-0.5 size-4 shrink-0 text-amber-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
-									{t('pr.id.locked')}
-								</p>
-							{/if}
-
-							<fieldset disabled={idLocked || savingId} class="space-y-6 disabled:opacity-80">
-								<div>
-									<h3 class="mb-3 font-mono text-[10px] font-bold tracking-[.16em] text-merah uppercase">{t('pr.id.owner')}</h3>
-									<div class="grid gap-5 sm:grid-cols-2">
-										<div>
-											<label class="mb-1.5 block text-xs font-bold" for="id-nik">{t('pr.id.nik')}</label>
-											<input id="id-nik" name="id_number" inputmode="numeric" maxlength="16" autocomplete="off" class="{inputCls} font-mono tracking-wider" value={idf.id_number} oninput={(e) => (idf.id_number = onlyDigits((e.target as HTMLInputElement).value))} />
-											<div class="mt-1.5 h-1 overflow-hidden rounded-full bg-ink/10"><div class="h-full rounded-full transition-all duration-300 {idf.id_number.length === 16 ? 'bg-emerald-500' : 'bg-merah'}" style:width={`${(idf.id_number.length / 16) * 100}%`}></div></div>
-										</div>
-										<div>
-											<label class="mb-1.5 block text-xs font-bold" for="id-npwp">{t('pr.id.npwp')}</label>
-											<input id="id-npwp" name="npwp" inputmode="numeric" maxlength="16" autocomplete="off" class="{inputCls} font-mono tracking-wider" value={idf.npwp} oninput={(e) => (idf.npwp = onlyDigits((e.target as HTMLInputElement).value))} />
-										</div>
-										<div>
-											<label class="mb-1.5 block text-xs font-bold" for="id-pob">{t('pr.id.pob')}</label>
-											<input id="id-pob" name="place_of_birth" maxlength="100" class={inputCls} bind:value={idf.place_of_birth} />
-										</div>
-										<div>
-											<label class="mb-1.5 block text-xs font-bold" for="id-dob">{t('pr.id.dob')}</label>
-											<input id="id-dob" name="date_of_birth" type="date" class={inputCls} bind:value={idf.date_of_birth} />
-										</div>
-										<div class="sm:col-span-2">
-											<span class="mb-1.5 block text-xs font-bold" id="id-gender-l">{t('pr.id.gender')}</span>
-											<div class="grid grid-cols-2 gap-3" role="radiogroup" aria-labelledby="id-gender-l">
-												{#each [['male', 'pr.id.male'], ['female', 'pr.id.female']] as [v, k] (v)}
-													<label class="flex cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-bold transition has-[:checked]:border-merah has-[:checked]:bg-merah/10 has-[:checked]:text-merah {idf.gender === v ? 'border-merah' : 'border-ink/15 hover:bg-ink/5'}">
-														<input type="radio" name="gender" value={v} class="sr-only" bind:group={idf.gender} />
-														{t(k as any)}
-													</label>
-												{/each}
-											</div>
-										</div>
-										<div class="sm:col-span-2">
-											<label class="mb-1.5 block text-xs font-bold" for="id-addr">{t('pr.id.address')}</label>
-											<textarea id="id-addr" name="address" rows="3" maxlength="255" class={inputCls} bind:value={idf.address}></textarea>
-										</div>
-									</div>
-								</div>
-
-								{#if isBiz}
-									<div>
-										<h3 class="mb-3 font-mono text-[10px] font-bold tracking-[.16em] text-merah uppercase">{t('pr.id.business')}</h3>
-										<div class="grid gap-5 sm:grid-cols-2">
-											<div>
-												<label class="mb-1.5 block text-xs font-bold" for="id-bnpwp">{t('pr.id.bnpwp')}</label>
-												<input id="id-bnpwp" name="business_npwp" inputmode="numeric" maxlength="16" autocomplete="off" class="{inputCls} font-mono tracking-wider" value={idf.business_npwp} oninput={(e) => (idf.business_npwp = onlyDigits((e.target as HTMLInputElement).value))} />
-											</div>
-											<div>
-												<label class="mb-1.5 block text-xs font-bold" for="id-nib">{t('pr.id.nib')}</label>
-												<input id="id-nib" name="business_nib" inputmode="numeric" maxlength="13" autocomplete="off" class="{inputCls} font-mono tracking-wider" value={idf.business_nib} oninput={(e) => (idf.business_nib = onlyDigits((e.target as HTMLInputElement).value))} />
-											</div>
-										</div>
-									</div>
-								{/if}
-							</fieldset>
-
-							{#if !idLocked}
-								<button type="submit" disabled={savingId} class="{btnCls} btn-shine bg-merah text-white hover:bg-merah-tua">
-									{#if savingId}<span class="spinner"></span>{/if}{t('pr.id.save')}
-								</button>
-							{/if}
-						</form>
-					{/if}
-
 					<!-- ---- KATA SANDI ---- -->
 					{#if tab === 'password'}
-						<div class="grid gap-8 lg:grid-cols-[1fr_300px]">
-							<form method="POST" action="?/changePassword" use:enhance={run((v) => (savingPw = v), onPassword)} class="space-y-5">
+						<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
+							<form method="POST" action="?/changePassword" use:enhance={run((v) => (savingPw = v), onPassword)} class="space-y-3">
 								<div>
-									<h2 class="font-display text-lg font-extrabold">{t('pr.pw.title')}</h2>
-									<p class="muted mt-1 text-xs">{t('pr.pw.hint')}</p>
+									<h2 class="text-sm font-extrabold">{t('pr.pw.title')}</h2>
+									<p class="muted text-[11px]">{t('pr.pw.hint')}</p>
 								</div>
-								{#each [['pr-cur', 'current_password', 'pr.pw.cur', 'current-password'], ['pr-new', 'new_password', 'pr.pw.new', 'new-password'], ['pr-conf', 'confirm_password', 'pr.pw.confirm', 'new-password']] as [id, name, label, ac] (id)}
-									<div>
-										<label class="mb-1.5 block text-xs font-bold" for={id}>{t(label as any)}</label>
-										<div class="relative">
-											<input
-												{id}
-												{name}
-												type={showPw ? 'text' : 'password'}
-												required
-												autocomplete={ac as any}
-												class="{inputCls} pr-20 {id === 'pr-conf' && mismatch ? 'border-red-500 focus:border-red-500 focus:ring-red-500/15' : ''}"
-												value={id === 'pr-cur' ? curPw : id === 'pr-new' ? newPw : confPw}
-												oninput={(e) => {
-													const v = (e.target as HTMLInputElement).value;
-													if (id === 'pr-cur') curPw = v;
-													else if (id === 'pr-new') newPw = v;
-													else confPw = v;
-												}}
-											/>
-											{#if id === 'pr-cur'}
-												<button type="button" class="absolute top-1/2 right-3 -translate-y-1/2 rounded-md px-2 py-1 text-[11px] font-bold text-merah hover:bg-merah/10" onclick={() => (showPw = !showPw)}>{showPw ? t('pr.pw.hide') : t('pr.pw.show')}</button>
-											{/if}
-										</div>
-										{#if id === 'pr-new'}
-											<div class="mt-2.5 flex items-center gap-3">
-												<div class="flex flex-1 gap-1.5" aria-hidden="true">
-													{#each [1, 2, 3, 4] as seg (seg)}
-														<span class="h-1.5 flex-1 rounded-full transition-all duration-500 {strength >= seg ? STR_COLOR[strength] : 'bg-ink/10'}"></span>
-													{/each}
-												</div>
-												<span class="w-20 text-right text-[11px] font-bold">{t(`pr.pw.s${strength}` as any)}</span>
+								<div class="grid gap-3 sm:grid-cols-2">
+									{#each [['pr-cur', 'current_password', 'pr.pw.cur', 'current-password'], ['pr-new', 'new_password', 'pr.pw.new', 'new-password'], ['pr-conf', 'confirm_password', 'pr.pw.confirm', 'new-password']] as [id, name, label, ac] (id)}
+										<div class={id === 'pr-cur' ? 'sm:col-span-2' : ''}>
+											<label class={lblCls} for={id}>{t(label as any)}</label>
+											<div class="relative">
+												<input
+													{id}
+													{name}
+													type={showPw ? 'text' : 'password'}
+													required
+													autocomplete={ac as any}
+													class="{inputCls} pr-16 {id === 'pr-conf' && mismatch ? 'border-red-500 focus:border-red-500 focus:ring-red-500/15' : ''}"
+													value={id === 'pr-cur' ? curPw : id === 'pr-new' ? newPw : confPw}
+													oninput={(e) => {
+														const v = (e.target as HTMLInputElement).value;
+														if (id === 'pr-cur') curPw = v;
+														else if (id === 'pr-new') newPw = v;
+														else confPw = v;
+													}}
+												/>
+												{#if id === 'pr-cur'}
+													<button type="button" class="absolute top-1/2 right-1.5 -translate-y-1/2 rounded px-2 py-0.5 text-[11px] font-bold text-merah hover:bg-merah/10" onclick={() => (showPw = !showPw)}>{showPw ? t('pr.pw.hide') : t('pr.pw.show')}</button>
+												{/if}
 											</div>
-											<p class="muted mt-1 text-[11px]">{t('pr.pw.min', { n: MIN })}</p>
-										{/if}
-										{#if id === 'pr-conf' && mismatch}<p class="mt-1.5 text-[11px] font-semibold text-red-600" role="alert">{t('pr.pw.mismatch')}</p>{/if}
-									</div>
-								{/each}
-								<button type="submit" disabled={savingPw || strength === 0 || mismatch || !confPw || !curPw} class="{btnCls} btn-shine bg-merah text-white hover:bg-merah-tua">
+											{#if id === 'pr-new'}
+												<div class="mt-1.5 flex items-center gap-2">
+													<div class="flex flex-1 gap-1" aria-hidden="true">
+														{#each [1, 2, 3, 4] as seg (seg)}
+															<span class="h-1 flex-1 rounded-full transition-all duration-500 {strength >= seg ? STR_COLOR[strength] : 'bg-ink/10'}"></span>
+														{/each}
+													</div>
+													<span class="shrink-0 text-right text-[10px] font-bold whitespace-nowrap">{t(`pr.pw.s${strength}` as any)}</span>
+												</div>
+												<p class="muted text-[11px]">{t('pr.pw.min', { n: MIN })}</p>
+											{/if}
+											{#if id === 'pr-conf' && mismatch}<p class="mt-0.5 text-[11px] font-semibold text-red-600" role="alert">{t('pr.pw.mismatch')}</p>{/if}
+										</div>
+									{/each}
+								</div>
+								<button type="submit" disabled={savingPw || strength === 0 || mismatch || !confPw || !curPw} class="{btnCls} btn-red btn-shine">
 									{#if savingPw}<span class="spinner"></span>{/if}{t('pr.pw.save')}
 								</button>
 							</form>
-							<aside class="order-first h-60 overflow-hidden rounded-2xl bg-[#14050a] shadow-inner lg:order-none lg:h-auto lg:min-h-[22rem]" aria-hidden="true">
+							<aside class="hidden min-h-[15rem] overflow-hidden rounded-md bg-[#14050a] lg:block" aria-hidden="true">
 								<HackerScene />
 							</aside>
 						</div>
@@ -484,121 +491,119 @@
 
 					<!-- ---- 2FA ---- -->
 					{#if tab === 'mfa'}
-						<div class="flex flex-wrap items-start justify-between gap-4">
-							<div class="max-w-xl">
-								<h2 class="font-display text-lg font-extrabold">{t('pr.mfa.title')}</h2>
-								<p class="muted mt-1 text-xs leading-relaxed">{t('pr.mfa.desc')}</p>
+						<div class="flex flex-wrap items-start justify-between gap-2">
+							<div class="max-w-2xl">
+								<h2 class="text-sm font-extrabold">{t('pr.mfa.title')}</h2>
+								<p class="muted text-[11px] leading-snug">{t('pr.mfa.desc')}</p>
 							</div>
-							<span class="flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] font-bold {profile.mfa_enabled ? 'bg-emerald-500/15 text-emerald-700' : 'bg-ink/10 text-ink/70'}">
-								<span class="relative flex size-2.5">
+							<span class="pill flex items-center gap-1.5 {profile.mfa_enabled ? 'bg-emerald-500/15 text-emerald-700' : 'bg-ink/10 text-ink/70'}">
+								<span class="relative flex size-2">
 									{#if profile.mfa_enabled}<span class="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-60"></span>{/if}
-									<span class="relative inline-flex size-2.5 rounded-full {profile.mfa_enabled ? 'bg-emerald-500' : 'bg-ink/40'}"></span>
+									<span class="relative inline-flex size-2 rounded-full {profile.mfa_enabled ? 'bg-emerald-500' : 'bg-ink/40'}"></span>
 								</span>
 								{profile.mfa_enabled ? t('pr.mfa.on') : t('pr.mfa.off')}
 							</span>
 						</div>
 
 						{#if justEnabled}
-							<div in:scale={{ duration: d(380), start: 0.8 }} out:fade class="mt-6 flex items-center gap-4 rounded-2xl bg-emerald-500/10 p-5">
-								<svg viewBox="0 0 52 52" class="size-14 shrink-0 text-emerald-500" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle class="draw-ring" cx="26" cy="26" r="23" /><path class="draw" d="m15 27 8 8 15-17" /></svg>
-								<p class="text-sm font-bold text-emerald-800">{t('pr.mfa.okOn')}</p>
+							<div in:scale={{ duration: d(380), start: 0.8 }} out:fade class="mt-3 flex items-center gap-3 rounded-md bg-emerald-500/10 p-3">
+								<svg viewBox="0 0 52 52" class="size-9 shrink-0 text-emerald-500" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle class="draw-ring" cx="26" cy="26" r="23" /><path class="draw" d="m15 27 8 8 15-17" /></svg>
+								<p class="text-xs font-bold text-emerald-800">{t('pr.mfa.okOn')}</p>
 							</div>
 						{/if}
 
 						{#if profile.mfa_enabled && !enroll}
-							<div in:fade={{ duration: d(200) }} class="mt-6 grid gap-4 sm:grid-cols-2">
-								<div class="rounded-2xl border border-ink/10 bg-page p-5">
-									<div class="flex items-center gap-3">
-										<span class="shield grid size-12 place-items-center rounded-2xl bg-emerald-500/15 text-emerald-600">
-											<svg viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v6c0 4.2 2.8 7.4 7 9 4.2-1.6 7-4.8 7-9V6l-7-3Z" /><path d="m9 12 2 2 4-4" /></svg>
-										</span>
-										<div>
-											<div class="text-sm font-bold">{t('pr.mfa.since', { date: fmtDay(profile.mfa_enrolled_at) })}</div>
-											<div class="muted text-xs">{t('pr.mfa.left', { n: profile.recovery_codes_left })}</div>
-										</div>
+							<div in:fade={{ duration: d(200) }} class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-ink/10 bg-page p-3">
+								<div class="flex items-center gap-2.5">
+									<span class="grid size-9 place-items-center rounded-md bg-emerald-500/15 text-emerald-600">
+										<svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v6c0 4.2 2.8 7.4 7 9 4.2-1.6 7-4.8 7-9V6l-7-3Z" /><path d="m9 12 2 2 4-4" /></svg>
+									</span>
+									<div>
+										<div class="text-xs font-bold">{t('pr.mfa.since', { date: fmtDay(profile.mfa_enrolled_at) })}</div>
+										<div class="muted text-[11px]">{t('pr.mfa.left', { n: profile.recovery_codes_left })}</div>
 									</div>
 								</div>
-								<div class="flex flex-wrap items-center gap-3 sm:justify-end">
-									<button type="button" class="{btnCls} border border-ink/15 bg-surface hover:bg-ink/5" onclick={() => ((proof = 'regen'), (proofErr = ''))}>{t('pr.mfa.regen')}</button>
-									<button type="button" class="{btnCls} border border-red-600 bg-surface text-red-700 hover:bg-red-500/10" onclick={() => ((proof = 'disable'), (proofErr = ''))}>{t('pr.mfa.disable')}</button>
+								<div class="flex flex-wrap gap-2">
+									<button type="button" class="{btnCls} btn-light" onclick={() => ((proof = 'regen'), (proofErr = ''))}>{t('pr.mfa.regen')}</button>
+									<button type="button" class="{btnCls} btn-danger" onclick={() => ((proof = 'disable'), (proofErr = ''))}>{t('pr.mfa.disable')}</button>
 								</div>
 							</div>
 
 							{#if regenCodes}
-								<div in:fly={{ y: d(16), duration: d(300) }} class="mt-6 rounded-2xl border border-emas/50 bg-emas/10 p-5">
-									<div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-										<h3 class="text-sm font-bold">{t('pr.mfa.newCodes')}</h3>
-										<div class="flex gap-2">
-											<button type="button" class="rounded-lg border border-ink/15 bg-surface px-3 py-1.5 text-[11px] font-bold hover:bg-ink/5" onclick={() => copy(regenCodes!.join('\n'), 'regen')}>{copied === 'regen' ? t('pr.mfa.copied') : t('pr.mfa.copy')}</button>
-											<button type="button" class="rounded-lg border border-ink/15 bg-surface px-3 py-1.5 text-[11px] font-bold hover:bg-ink/5" onclick={() => downloadCodes(regenCodes!)}>{t('pr.mfa.download')}</button>
-											<button type="button" class="rounded-lg bg-ink/10 px-3 py-1.5 text-[11px] font-bold hover:bg-ink/15" onclick={() => (regenCodes = null)}>{t('pr.mfa.saved')}</button>
+								<div in:fly={{ y: d(12), duration: d(260) }} class="mt-3 rounded-md border border-emas/50 bg-emas/10 p-3">
+									<div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+										<h3 class="text-xs font-bold">{t('pr.mfa.newCodes')}</h3>
+										<div class="flex gap-1.5">
+											<button type="button" class="{btnCls} btn-light py-1 text-[11px]" onclick={() => copy(regenCodes!.join('\n'), 'regen')}>{copied === 'regen' ? t('pr.mfa.copied') : t('pr.mfa.copy')}</button>
+											<button type="button" class="{btnCls} btn-light py-1 text-[11px]" onclick={() => downloadCodes(regenCodes!)}>{t('pr.mfa.download')}</button>
+											<button type="button" class="{btnCls} bg-ink/10 py-1 text-[11px] hover:bg-ink/15" onclick={() => (regenCodes = null)}>{t('pr.mfa.saved')}</button>
 										</div>
 									</div>
-									<ul class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+									<ul class="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
 										{#each regenCodes as c, i (c)}
-											<li in:fly={{ y: d(10), duration: d(260), delay: d(i * 50) }} class="rounded-lg bg-surface px-3 py-2 text-center font-mono text-xs font-bold tracking-wider">{c}</li>
+											<li in:fly={{ y: d(10), duration: d(260), delay: d(i * 50) }} class="rounded bg-surface px-2 py-1.5 text-center font-mono text-xs font-bold tracking-wider">{c}</li>
 										{/each}
 									</ul>
 								</div>
 							{/if}
 						{:else if !enroll}
-							<div in:fade={{ duration: d(200) }} class="mt-6 flex flex-wrap items-center gap-6 rounded-2xl border border-dashed border-ink/20 bg-page p-6">
-								<div class="shield grid size-16 place-items-center rounded-2xl bg-merah/10 text-merah">
-									<svg viewBox="0 0 24 24" class="size-8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v6c0 4.2 2.8 7.4 7 9 4.2-1.6 7-4.8 7-9V6l-7-3Z" /><rect x="9.5" y="10" width="5" height="4.5" rx="1" /><path d="M10.5 10V9a1.5 1.5 0 0 1 3 0v1" /></svg>
+							<div in:fade={{ duration: d(200) }} class="mt-3 flex flex-wrap items-center gap-3 rounded-md border border-dashed border-ink/20 bg-page p-3">
+								<div class="shield grid size-10 place-items-center rounded-md bg-merah/10 text-merah">
+									<svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v6c0 4.2 2.8 7.4 7 9 4.2-1.6 7-4.8 7-9V6l-7-3Z" /><rect x="9.5" y="10" width="5" height="4.5" rx="1" /><path d="M10.5 10V9a1.5 1.5 0 0 1 3 0v1" /></svg>
 								</div>
 								<form method="POST" action="?/mfaStart" use:enhance={run((v) => (starting = v), onStart)} class="flex-1">
-									<button type="submit" disabled={starting} class="{btnCls} btn-shine bg-merah text-white hover:bg-merah-tua">
+									<button type="submit" disabled={starting} class="{btnCls} btn-red btn-shine">
 										{#if starting}<span class="spinner"></span>{t('pr.mfa.starting')}{:else}{t('pr.mfa.start')}{/if}
 									</button>
 								</form>
 							</div>
 						{:else}
 							<!-- ---- wizard 3 langkah ---- -->
-							<div class="mt-6">
-								<div class="mb-5 flex items-center gap-3">
+							<div class="mt-3">
+								<div class="mb-3 flex items-center gap-2">
 									{#each [1, 2, 3] as n (n)}
-										<span class="grid size-8 place-items-center rounded-full text-xs font-bold transition-all duration-300 {step >= n ? 'bg-merah text-white' : 'bg-ink/10 text-ink/50'} {step === n ? 'scale-110 ring-4 ring-merah/20' : ''}">{step > n ? '✓' : n}</span>
+										<span class="grid size-6 place-items-center rounded-full text-[11px] font-bold transition-all duration-300 {step >= n ? 'bg-merah text-white' : 'bg-ink/10 text-ink/50'} {step === n ? 'ring-2 ring-merah/25' : ''}">{step > n ? '✓' : n}</span>
 										{#if n < 3}<span class="h-0.5 flex-1 overflow-hidden rounded-full bg-ink/10"><span class="block h-full bg-merah transition-all duration-500" style:width={step > n ? '100%' : '0%'}></span></span>{/if}
 									{/each}
 									<span class="muted ml-1 hidden text-[11px] font-bold sm:block">{t('pr.mfa.stepOf', { n: step })}</span>
 								</div>
 
 								{#key step}
-									<div in:fly={{ x: d(24), duration: d(280) }} out:fade={{ duration: d(80) }}>
+									<div in:fly={{ x: d(20), duration: d(240) }}>
 										{#if step === 1}
-											<div class="grid items-center gap-6 sm:grid-cols-[auto_1fr]">
-												<div class="qr relative mx-auto overflow-hidden rounded-2xl border border-ink/10 bg-white p-3 shadow-sm">
-													<img src={enroll.qr} alt="QR 2FA" width="240" height="240" class="size-56 sm:size-60" />
+											<div class="grid items-center gap-4 sm:grid-cols-[auto_1fr]">
+												<div class="qr relative mx-auto overflow-hidden rounded-md border border-ink/10 bg-white p-2">
+													<img src={enroll.qr} alt="QR 2FA" width="240" height="240" class="size-44" />
 													<span class="scan" aria-hidden="true"></span>
 												</div>
 												<div>
-													<h3 class="text-base font-extrabold">{t('pr.mfa.step1')}</h3>
-													<p class="muted mt-1 text-xs leading-relaxed">{t('pr.mfa.step1d')}</p>
-													<p class="muted mt-4 text-[11px] font-bold">{t('pr.mfa.manual')}</p>
-													<div class="mt-1.5 flex items-center gap-2">
-														<code class="min-w-0 flex-1 truncate rounded-lg bg-ink/5 px-3 py-2 font-mono text-xs font-bold tracking-wider select-all">{enroll.secret}</code>
-														<button type="button" class="shrink-0 rounded-lg border border-ink/15 px-3 py-2 text-[11px] font-bold hover:bg-ink/5" onclick={() => copy(enroll!.secret, 'secret')}>{copied === 'secret' ? t('pr.mfa.copied') : t('pr.mfa.copy')}</button>
+													<h3 class="text-sm font-extrabold">{t('pr.mfa.step1')}</h3>
+													<p class="muted text-[11px] leading-snug">{t('pr.mfa.step1d')}</p>
+													<p class="muted mt-3 text-[11px] font-bold">{t('pr.mfa.manual')}</p>
+													<div class="mt-1 flex items-center gap-1.5">
+														<code class="min-w-0 flex-1 truncate rounded bg-ink/5 px-2.5 py-1.5 font-mono text-xs font-bold tracking-wider select-all">{enroll.secret}</code>
+														<button type="button" class="{btnCls} btn-light shrink-0" onclick={() => copy(enroll!.secret, 'secret')}>{copied === 'secret' ? t('pr.mfa.copied') : t('pr.mfa.copy')}</button>
 													</div>
 												</div>
 											</div>
 										{:else if step === 2}
-											<h3 class="text-base font-extrabold">{t('pr.mfa.step2')}</h3>
-											<p class="muted mt-1 text-xs leading-relaxed">{t('pr.mfa.step2d')}</p>
-											<ul class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+											<h3 class="text-sm font-extrabold">{t('pr.mfa.step2')}</h3>
+											<p class="muted text-[11px] leading-snug">{t('pr.mfa.step2d')}</p>
+											<ul class="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
 												{#each enroll.codes as c, i (c)}
-													<li in:fly={{ y: d(10), duration: d(260), delay: d(i * 55) }} class="rounded-lg border border-ink/10 bg-page px-3 py-2.5 text-center font-mono text-xs font-bold tracking-wider">{c}</li>
+													<li in:fly={{ y: d(10), duration: d(260), delay: d(i * 55) }} class="rounded border border-ink/10 bg-page px-2 py-1.5 text-center font-mono text-xs font-bold tracking-wider">{c}</li>
 												{/each}
 											</ul>
-											<div class="mt-4 flex flex-wrap gap-2">
-												<button type="button" class="rounded-lg border border-ink/15 px-3.5 py-2 text-xs font-bold hover:bg-ink/5" onclick={() => copy(enroll!.codes.join('\n'), 'codes')}>{copied === 'codes' ? t('pr.mfa.copied') : t('pr.mfa.copy')}</button>
-												<button type="button" class="rounded-lg border border-ink/15 px-3.5 py-2 text-xs font-bold hover:bg-ink/5" onclick={() => downloadCodes(enroll!.codes)}>{t('pr.mfa.download')}</button>
+											<div class="mt-3 flex flex-wrap gap-1.5">
+												<button type="button" class="{btnCls} btn-light" onclick={() => copy(enroll!.codes.join('\n'), 'codes')}>{copied === 'codes' ? t('pr.mfa.copied') : t('pr.mfa.copy')}</button>
+												<button type="button" class="{btnCls} btn-light" onclick={() => downloadCodes(enroll!.codes)}>{t('pr.mfa.download')}</button>
 											</div>
 										{:else}
 											<form method="POST" action="?/mfaConfirm" use:enhance={run((v) => (confirming = v), onConfirm)}>
-												<h3 class="text-base font-extrabold">{t('pr.mfa.step3')}</h3>
-												<p class="muted mt-1 text-xs">{t('pr.mfa.step3d')}</p>
+												<h3 class="text-sm font-extrabold">{t('pr.mfa.step3')}</h3>
+												<p class="muted text-[11px]">{t('pr.mfa.step3d')}</p>
 												<!-- svelte-ignore a11y_no_static_element_interactions -->
-												<div class="mt-5 flex justify-center gap-2 sm:justify-start {badCode ? 'shake' : ''}" onpaste={onPaste} onanimationend={() => (badCode = false)}>
+												<div class="mt-3 flex justify-center gap-1.5 sm:justify-start {badCode ? 'shake' : ''}" onpaste={onPaste} onanimationend={() => (badCode = false)}>
 													{#each digits as _, i (i)}
 														<input
 															bind:this={boxes[i]}
@@ -609,12 +614,12 @@
 															value={digits[i]}
 															oninput={(e) => onDigit(i, e)}
 															onkeydown={(e) => onKey(i, e)}
-															class="size-12 rounded-xl border bg-surface text-center font-mono text-xl font-bold outline-none transition focus:scale-105 focus:border-merah focus:ring-4 focus:ring-merah/15 {digits[i] ? 'border-merah' : 'border-ink/15'} {badCode ? 'border-red-500' : ''}"
+															class="size-10 rounded-md border bg-surface text-center font-mono text-lg font-bold outline-none transition focus:border-merah focus:ring-2 focus:ring-merah/20 {digits[i] ? 'border-merah' : 'border-ink/25'} {badCode ? 'border-red-500' : ''}"
 														/>
 													{/each}
 												</div>
 												<input type="hidden" name="code" value={otp} />
-												<button type="submit" disabled={confirming || otp.length !== 6} class="{btnCls} btn-shine mt-6 bg-merah text-white hover:bg-merah-tua">
+												<button type="submit" disabled={confirming || otp.length !== 6} class="{btnCls} btn-red btn-shine mt-3">
 													{#if confirming}<span class="spinner"></span>{/if}{t('pr.mfa.confirm')}
 												</button>
 											</form>
@@ -622,10 +627,10 @@
 									</div>
 								{/key}
 
-								<div class="mt-6 flex items-center justify-between border-t border-ink/10 pt-4">
-									<button type="button" class="rounded-lg px-3 py-2 text-xs font-bold text-ink/70 hover:bg-ink/5" onclick={() => (step === 1 ? resetEnroll() : (step -= 1))}>{step === 1 ? t('pr.mfa.cancel') : t('pr.mfa.back')}</button>
+								<div class="mt-4 flex items-center justify-between border-t border-ink/10 pt-3">
+									<button type="button" class="{btnCls} text-ink/70 hover:bg-ink/5" onclick={() => (step === 1 ? resetEnroll() : (step -= 1))}>{step === 1 ? t('pr.mfa.cancel') : t('pr.mfa.back')}</button>
 									{#if step < 3}
-										<button type="button" class="{btnCls} bg-merah py-2.5 text-white hover:bg-merah-tua" onclick={() => (step += 1)}>{step === 2 ? t('pr.mfa.saved') : t('pr.mfa.next')} →</button>
+										<button type="button" class="{btnCls} btn-red" onclick={() => (step += 1)}>{step === 2 ? t('pr.mfa.saved') : t('pr.mfa.next')} →</button>
 									{/if}
 								</div>
 							</div>
@@ -639,20 +644,20 @@
 	<!-- ============ KONFIRMASI IDENTITAS (nonaktifkan / buat ulang) ============ -->
 	{#if proof}
 		<Modal title={proof === 'disable' ? t('pr.mfa.proofTitle.disable') : t('pr.mfa.proofTitle.regen')} onclose={() => (proof = null)}>
-			<form method="POST" action={proof === 'disable' ? '?/mfaDisable' : '?/mfaRegen'} use:enhance={run((v) => (proofBusy = v), onProof)} class="space-y-4">
+			<form method="POST" action={proof === 'disable' ? '?/mfaDisable' : '?/mfaRegen'} use:enhance={run((v) => (proofBusy = v), onProof)} class="space-y-3">
 				<p class="muted text-xs leading-relaxed">{t('pr.mfa.proofDesc')}</p>
 				<div>
-					<label class="mb-1.5 block text-xs font-bold" for="pf-pw">{t('pr.mfa.password')}</label>
+					<label class={lblCls} for="pf-pw">{t('pr.mfa.password')}</label>
 					<input id="pf-pw" name="password" type="password" required autocomplete="current-password" class={inputCls} />
 				</div>
 				<div>
-					<label class="mb-1.5 block text-xs font-bold" for="pf-code">{t('pr.mfa.code')}</label>
+					<label class={lblCls} for="pf-code">{t('pr.mfa.code')}</label>
 					<input id="pf-code" name="code" required inputmode="text" autocomplete="one-time-code" class="{inputCls} font-mono tracking-widest" />
 				</div>
 				{#if proofErr}<p class="shake text-xs font-semibold text-red-600" role="alert">{proofErr}</p>{/if}
 				<div class="flex justify-end gap-2 pt-1">
-					<button type="button" class="{btnCls} border border-ink/15 bg-surface py-2.5 hover:bg-ink/5" onclick={() => (proof = null)}>{t('pr.mfa.cancel')}</button>
-					<button type="submit" disabled={proofBusy} class="{btnCls} py-2.5 text-white {proof === 'disable' ? 'bg-red-600 hover:bg-red-700' : 'bg-merah hover:bg-merah-tua'}">
+					<button type="button" class="{btnCls} btn-light" onclick={() => (proof = null)}>{t('pr.mfa.cancel')}</button>
+					<button type="submit" disabled={proofBusy} class="{btnCls} text-white {proof === 'disable' ? 'bg-red-600 hover:bg-red-700' : 'btn-red'}">
 						{#if proofBusy}<span class="spinner"></span>{/if}{proof === 'disable' ? t('pr.mfa.disable') : t('pr.mfa.regen')}
 					</button>
 				</div>
@@ -662,7 +667,7 @@
 {/if}
 
 <style>
-	/* Hero: cincin avatar berputar, orb melayang, cincin skor terisi saat muncul. */
+	/* Cincin avatar berputar, kartu ringkasan muncul, cincin skor terisi saat tampil. */
 	.avatar-ring {
 		position: absolute;
 		inset: 0;
@@ -670,27 +675,16 @@
 		background: conic-gradient(from 0deg, #e8b84a, #fff3c4, #e8b84a, #c8102e, #e8b84a);
 		animation: spin 6s linear infinite;
 	}
-	.orb {
-		position: absolute;
-		border-radius: 9999px;
-		filter: blur(40px);
-		opacity: 0.45;
-		pointer-events: none;
-	}
-	.orb-a { width: 14rem; height: 14rem; right: -3rem; top: -5rem; background: #e8b84a; animation: drift 9s ease-in-out infinite; }
-	.orb-b { width: 11rem; height: 11rem; left: 20%; bottom: -6rem; background: #ff5a72; animation: drift 11s ease-in-out infinite reverse; }
-	.hero { animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+	.hero { animation: rise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 	.ring-fill { transition: stroke-dashoffset 1.2s cubic-bezier(0.2, 0.8, 0.2, 1); animation: ring-in 1.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 
 	/* Pil tab bergeser mulus. */
 	.tab-pill {
 		position: absolute;
 		inset: 0 auto 0 0;
-		width: calc((100% - 0.5rem) / 3);
-		border-radius: 0.75rem;
+		border-radius: 0.375rem;
 		background: linear-gradient(135deg, #c8102e, #8a0a1f);
-		box-shadow: 0 6px 16px -6px rgba(200, 16, 46, 0.6);
-		transition: transform 0.4s cubic-bezier(0.3, 1.2, 0.4, 1);
+		transition: transform 0.35s cubic-bezier(0.3, 1.2, 0.4, 1);
 	}
 
 	/* Tombol berkilau saat hover. */
@@ -704,13 +698,13 @@
 	}
 	.btn-shine:not(:disabled):hover::after { transform: translateX(120%); transition: transform 0.7s ease; }
 
-	.spinner { width: 1rem; height: 1rem; border-radius: 9999px; border: 2px solid rgba(255, 255, 255, 0.4); border-top-color: #fff; animation: spin 0.7s linear infinite; }
+	.spinner { width: 0.875rem; height: 0.875rem; border-radius: 9999px; border: 2px solid rgba(255, 255, 255, 0.4); border-top-color: #fff; animation: spin 0.7s linear infinite; }
 
 	/* QR: garis pindai naik-turun. */
 	.scan {
 		position: absolute;
-		left: 0.75rem;
-		right: 0.75rem;
+		left: 0.5rem;
+		right: 0.5rem;
 		height: 2px;
 		background: linear-gradient(90deg, transparent, #c8102e, transparent);
 		box-shadow: 0 0 12px 2px rgba(200, 16, 46, 0.5);
@@ -718,22 +712,20 @@
 	}
 
 	.shield { animation: float 3.2s ease-in-out infinite; }
-	.float { animation: float 3.6s ease-in-out infinite; }
 	.shake { animation: shake 0.45s ease-in-out; }
 	.draw { stroke-dasharray: 40; stroke-dashoffset: 40; animation: draw 0.5s ease 0.2s forwards; }
 	.draw-ring { stroke-dasharray: 150; stroke-dashoffset: 150; animation: draw 0.7s ease forwards; }
 
 	@keyframes spin { to { transform: rotate(360deg); } }
-	@keyframes drift { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-20px, 18px); } }
-	@keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+	@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 	@keyframes ring-in { from { stroke-dashoffset: 264; } }
-	@keyframes scan { 0%, 100% { top: 0.75rem; opacity: 0; } 10%, 90% { opacity: 1; } 50% { top: calc(100% - 0.85rem); } }
-	@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
-	@keyframes shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+	@keyframes scan { 0%, 100% { top: 0.5rem; opacity: 0; } 10%, 90% { opacity: 1; } 50% { top: calc(100% - 0.6rem); } }
+	@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+	@keyframes shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
 	@keyframes draw { to { stroke-dashoffset: 0; } }
 
 	@media (prefers-reduced-motion: reduce) {
-		.avatar-ring, .orb, .hero, .ring-fill, .scan, .shield, .float, .shake, .draw, .draw-ring, .spinner { animation: none !important; }
+		.avatar-ring, .hero, .ring-fill, .scan, .shield, .shake, .draw, .draw-ring, .spinner { animation: none !important; }
 		.draw, .draw-ring { stroke-dashoffset: 0; }
 		.tab-pill { transition: none; }
 	}

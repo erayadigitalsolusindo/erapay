@@ -70,6 +70,8 @@ type outcome struct {
 	httpStatus int
 	latencyMS  int
 	errKind    string // "" on success; a short category, never raw error text
+	body       []byte // first bytes of the receiver's answer; only surfaced by TestEndpoint, never stored
+	ctype      string
 }
 
 func (s *Service) send(ctx context.Context, j job) error {
@@ -134,8 +136,8 @@ func (s *Service) post(ctx context.Context, url, secret string, j job, body []by
 		return o
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
-	o.httpStatus = resp.StatusCode
+	o.body, _ = io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+	o.httpStatus, o.ctype = resp.StatusCode, resp.Header.Get("Content-Type")
 	switch {
 	case resp.StatusCode >= 200 && resp.StatusCode < 300:
 	case resp.StatusCode >= 300 && resp.StatusCode < 400:

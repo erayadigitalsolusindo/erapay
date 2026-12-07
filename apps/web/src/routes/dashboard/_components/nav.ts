@@ -4,12 +4,26 @@ import type { Key } from '../../../lib/i18n/messages';
 // platform: true = menu staf EraPay (Finance/Ops, tanpa merchant); selain itu menu merchant.
 export type NavItem = { href: string; icon: string; label: Key; desc: Key; permission?: string; platform?: boolean; tenantPermission?: string };
 
+// Urutan di sini = urutan menu sidebar.
 export const nav: NavItem[] = [
 	{
 		href: '/dashboard',
 		icon: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
 		label: 'nav.overview',
 		desc: 'nav.overview.desc'
+	},
+	{
+		href: '/dashboard/sandbox',
+		icon: '<path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2.2h12.4a1.5 1.5 0 0 0 1.3-2.2L14 9V3"/><path d="M7.5 15h9"/>',
+		label: 'nav.sandbox',
+		desc: 'nav.sandbox.desc',
+		permission: 'merchant:read'
+	},
+	{
+		href: '/dashboard/integrasi',
+		icon: '<path d="m8 8-4 4 4 4m8-8 4 4-4 4m-3-11-2 14"/>',
+		label: 'nav.integrations',
+		desc: 'nav.integrations.desc'
 	},
 	{
 		href: '/dashboard/transactions',
@@ -32,23 +46,10 @@ export const nav: NavItem[] = [
 		permission: 'refund:read'
 	},
 	{
-		href: '/dashboard/integrasi',
-		icon: '<path d="m8 8-4 4 4 4m8-8 4 4-4 4m-3-11-2 14"/>',
-		label: 'nav.integrations',
-		desc: 'nav.integrations.desc'
-	},
-	{
 		href: '/dashboard/tutorial',
 		icon: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M8 7h7M8 11h5"/>',
 		label: 'nav.tutorial',
 		desc: 'nav.tutorial.desc'
-	},
-	{
-		href: '/dashboard/sandbox',
-		icon: '<path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2.2h12.4a1.5 1.5 0 0 0 1.3-2.2L14 9V3"/><path d="M7.5 15h9"/>',
-		label: 'nav.sandbox',
-		desc: 'nav.sandbox.desc',
-		permission: 'merchant:read'
 	},
 	{
 		href: '/dashboard/merchant',

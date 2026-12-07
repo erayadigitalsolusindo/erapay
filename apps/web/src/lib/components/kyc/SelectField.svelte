@@ -25,7 +25,7 @@
 </script>
 
 <div class="w-full">
-	<label for={id} class="mb-1.5 block text-[13px] font-semibold text-[#1A2530]">{label}</label>
+	<label for={id} class="mb-1 block text-[12px] font-semibold text-[#1A2530]">{label}</label>
 	<Combobox
 		{id}
 		name={id}
@@ -33,7 +33,7 @@
 		bind:value
 		{disabled}
 		placeholder={placeholder || t('ky.sel.pick')}
-		inputClass="h-10 w-full rounded-md border bg-white px-3 text-[14px] text-[#1A2530] outline-none transition focus:border-[#D32F2F] focus:ring-2 focus:ring-[#D32F2F]/15 disabled:opacity-60 {error ? 'border-[#D32F2F]' : 'border-[#CBD2D9]'}"
+		inputClass="h-9 w-full rounded-md border bg-white px-3 text-[13px] text-[#1A2530] outline-none transition focus:border-[#D32F2F] focus:ring-2 focus:ring-[#D32F2F]/15 disabled:opacity-60 {error ? 'border-[#D32F2F]' : 'border-[#CBD2D9]'}"
 	/>
 	{#if error}
 		<p class="mt-1 text-[12px] font-medium text-[#D32F2F]">{error}</p>

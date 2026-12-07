@@ -89,12 +89,12 @@
 	});
 </script>
 
-<div class="space-y-5">
+<div class="space-y-3">
 	<ReviewNote notes={notes} section="company" />
 	{#if locked}
 		<p class="text-[13px] text-[#7A8894]">{t('ky.locked')}</p>
 	{/if}
-	<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+	<div class="grid grid-cols-1 gap-x-3 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-4">
 		<TextField id="kyc-biz-id" label="Business ID" value={form.business_id} hint={t('ky.co.bizIdHint')} readonly />
 		<SelectField id="kyc-entity" label={t('ky.co.entity')} options={ENTITY} bind:value={form.entity_type} error={errs.entity_type} />
 		<TextField id="kyc-company-name" label={t('ky.co.name')} bind:value={form.company_name} hint={t('ky.co.nameHint')} error={errs.company_name} />
@@ -128,14 +128,14 @@
 		<TextField id="kyc-kota" label={t('ky.co.kota')} bind:value={form.kota} error={errs.kota} />
 		<TextField id="kyc-provinsi" label={t('ky.co.provinsi')} bind:value={form.provinsi} error={errs.provinsi} />
 		<div class="sm:col-span-2">
-			<TextareaField id="kyc-addr-detail" label={t('ky.co.addr')} bind:value={form.address_detail} error={errs.address_detail} />
+			<TextareaField id="kyc-addr-detail" label={t('ky.co.addr')} bind:value={form.address_detail} error={errs.address_detail} rows={2} />
 		</div>
 	</div>
 	{#if msg}<p class="text-[13px] font-medium text-[#D32F2F]" role="alert">{msg}</p>{/if}
 	<button
 		type="button"
 		disabled={locked || saving || busy}
-		class="h-10 rounded-md bg-[#D32F2F] px-5 text-[13px] font-bold tracking-wide text-white transition hover:bg-[#B02424] disabled:cursor-not-allowed disabled:opacity-50"
+		class="h-9 rounded-md bg-[#D32F2F] px-4 text-[13px] font-bold tracking-wide text-white transition hover:bg-[#B02424] disabled:cursor-not-allowed disabled:opacity-50"
 		onclick={save}
 	>
 		{saving ? t('ky.saving') : t('ky.co.save')}

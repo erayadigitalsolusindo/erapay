@@ -106,7 +106,6 @@ export const load: PageServerLoad = async ({ locals, cookies, fetch, url }) => {
 		canKeys,
 		canHooks,
 		keys,
-		scopes: SCOPES.filter((s) => perms.includes(s.id)),
 		endpoints: endpoints?.data ?? null,
 		deliveries: deliveries?.data ?? null,
 		status
@@ -114,11 +113,11 @@ export const load: PageServerLoad = async ({ locals, cookies, fetch, url }) => {
 };
 
 export const actions: Actions = {
-	// Tes webhook: server menandatangani notifikasi uji dengan secret tersimpan lalu memverifikasinya sendiri.
+	// Tester QRISGate: checklist yang sama dengan tester platform + status Listener; tidak ada data yang berubah.
 	qgTest: async ({ cookies, fetch, locals }) => {
 		const token = session(locals, cookies, 'merchant:write');
-		const r = await call<{ ok: boolean; steps: { name: string; ok: boolean }[] }>(fetch, token, 'POST', '/v1/qrisgate/account/test', {});
-		return r.ok ? { qgTest: r.value } : fail(400, { accountError: true });
+		const r = await call<{ ok: boolean; steps: { name: string; ok: boolean; code?: string; message?: string }[] }>(fetch, token, 'POST', '/v1/qrisgate/account/test', {});
+		return r.ok ? { qgTest: r.value } : fail(400, { qgTestError: true });
 	},
 	// Tiga langkah penyiapan QRISGate, masing-masing berdiri sendiri. Aturan (validasi QRIS, CRC, paket, rahasia) ada di Go.
 	qgQris: async ({ request, cookies, fetch, locals }) => {
@@ -154,7 +153,7 @@ export const actions: Actions = {
 		const f = await request.formData();
 		const amount = int(f, 'amount');
 		if (!Number.isFinite(amount) || amount <= 0) return fail(400, { topupError: true });
-		const r = await call(fetch, token, 'POST', '/v1/qrisgate/topups/qris', { amount }, str(f, 'idem'));
+		const r = await call(fetch, token, 'POST', '/v1/qrisgate/topups/qris', { amount }, str(f, 'idem') + '-q');
 		return r.ok ? { sentQris: true } : fail(r.status === 409 || r.status === 422 ? r.status : 400, { topupError: true, unavailable: r.status === 422 });
 	},
 	qgCancel: async ({ request, locals, cookies, fetch }) => {
@@ -167,24 +166,21 @@ export const actions: Actions = {
 		const token = session(locals, cookies, KEY);
 		const form = await request.formData();
 		const name = String(form.get('name') ?? '').trim();
-		const scopes = form.getAll('scopes').map(String);
+		// Satu key = semua akses pembayaran: semua scope yang dipegang pembuat (Go tetap memvalidasi).
+		const scopes = SCOPES.map((s) => s.id).filter((s) => locals.user!.permissions.includes(s));
 		if (!name || name.length > 80) return fail(400, { message: 'Nama wajib diisi (maks. 80 karakter).', name });
-		if (scopes.length === 0) return fail(400, { message: 'Pilih minimal satu izin.', name });
+		if (scopes.length === 0) return fail(400, { message: 'Akun Anda tidak punya izin pembayaran.', name });
 		const res = await createKey(fetch, token, name, scopes);
 		if (!res.ok) return fail(400, { message: res.message, name });
 		// Secret hanya ada di respons ini; tidak disimpan di server web.
 		return { createdKey: res.value };
 	},
-	keyRevoke: async ({ request, cookies, fetch, locals }) => {
-		const token = session(locals, cookies, KEY);
-		const id = String((await request.formData()).get('id') ?? '');
-		const res = await revokeKey(fetch, token, id);
-		return res.ok ? { revoked: id } : fail(400, { message: res.message });
-	},
 	keyDelete: async ({ request, cookies, fetch, locals }) => {
 		const token = session(locals, cookies, KEY);
 		const id = String((await request.formData()).get('id') ?? '');
-		const res = await deleteKey(fetch, token, id);
+		// Go hanya menghapus key yang sudah dicabut: bila masih aktif, cabut dulu lalu hapus.
+		let res = await deleteKey(fetch, token, id);
+		if (!res.ok && (await revokeKey(fetch, token, id)).ok) res = await deleteKey(fetch, token, id);
 		return res.ok ? { deleted: id } : fail(400, { message: res.message });
 	},
 	keyRotate: async ({ request, cookies, fetch, locals }) => {
@@ -212,7 +208,7 @@ export const actions: Actions = {
 	hookTest: async ({ request, cookies, fetch, locals }) => {
 		const token = session(locals, cookies, HOOK);
 		const id = str(await request.formData(), 'id');
-		const r = await call<{ ok: boolean; http_status: number; latency_ms: number; error?: string }>(fetch, token, 'POST', `/v1/webhook-endpoints/${encodeURIComponent(id)}/test`, {});
+		const r = await call<{ ok: boolean; http_status: number; latency_ms: number; error?: string; content_type?: string; body?: string }>(fetch, token, 'POST', `/v1/webhook-endpoints/${encodeURIComponent(id)}/test`, {});
 		return r.ok ? { hookTest: { id, ...r.value } } : fail(400, { message: r.message });
 	},
 	hookDisable: async ({ request, cookies, fetch, locals }) => {

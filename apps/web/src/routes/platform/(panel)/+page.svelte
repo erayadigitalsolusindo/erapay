@@ -83,7 +83,7 @@
 			<div>
 				<div class="font-mono text-[10px] tracking-[.18em] text-merah uppercase">dewa@erapay:~$ platform status</div>
 				<h1 class="font-display mt-1 text-xl font-extrabold">{t('pf2.dash.title')}</h1>
-				<p class="muted mt-1 max-w-2xl text-xs leading-relaxed">{t('pf2.dash.sub')}</p>
+				<p class="muted mt-1 text-xs leading-relaxed">{t('pf2.dash.sub')}</p>
 			</div>
 			<div class="flex flex-wrap items-center gap-2 font-mono text-[11px]">
 				<span class="flex items-center gap-1.5 rounded-md border border-ink/10 px-2.5 py-1.5">

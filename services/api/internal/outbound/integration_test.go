@@ -136,6 +136,12 @@ func TestEndpointSelfTest(t *testing.T) {
 		_ = json.Unmarshal(body, &env)
 		evType = env.Type
 		sigOK.Store(Verify(secret, r.Header.Get(SignatureHeader), body, time.Now(), time.Minute) == nil)
+		if status.Load() == 401 {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(401)
+			_, _ = w.Write([]byte(`{"error":"bad signature"}`))
+			return
+		}
 		w.WriteHeader(int(status.Load()))
 	}))
 	defer srv.Close()
@@ -150,7 +156,8 @@ func TestEndpointSelfTest(t *testing.T) {
 		t.Fatalf("ok case: %+v err=%v type=%q sig=%v", res, err, evType, sigOK.Load())
 	}
 	status.Store(401)
-	if res, _ = e.svc.TestEndpoint(ctx, e.a, ep.ID); res.OK || res.HTTPStatus != 401 || res.Error != "http_401" {
+	if res, _ = e.svc.TestEndpoint(ctx, e.a, ep.ID); res.OK || res.HTTPStatus != 401 || res.Error != "http_401" ||
+		res.Body != `{"error":"bad signature"}` || res.ContentType != "application/json" {
 		t.Fatalf("401 case: %+v", res)
 	}
 	if _, err := e.svc.TestEndpoint(ctx, e.b, ep.ID); !errors.Is(err, ErrNotFound) {

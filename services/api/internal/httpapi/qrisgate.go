@@ -1,10 +1,10 @@
 package httpapi
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -257,23 +257,36 @@ func (d Deps) adminDecideQRISGateTopup(confirm bool) http.HandlerFunc {
 	}
 }
 
-// qrisgateTestWebhook: POST /v1/qrisgate/account/test (tenant session, merchant:write). Signs a test notification
-// with the tenant's STORED secret and verifies it in-process; the secret never leaves the server.
+// qrisgateTestWebhook: POST /v1/qrisgate/account/test (tenant session, merchant:write). Runs the same readiness
+// checklist as the platform tester (static QRIS, packages, listener secret that signs and verifies, activation) plus
+// whether the Listener app has been heard from recently. The secret never leaves the server; nothing is written.
 func (d Deps) qrisgateTestWebhook(w http.ResponseWriter, r *http.Request) {
-	type tester interface {
-		TestWebhook(ctx context.Context, merchantID string) []gateway.ConnectionStep
-	}
-	var t tester
+	var t gateway.ConnectionTester
 	if d.Gateways != nil {
 		if ad, ok := d.Gateways.Get("qrisgate"); ok {
-			t, _ = ad.(tester)
+			t, _ = ad.(gateway.ConnectionTester)
 		}
 	}
 	if t == nil {
 		writeError(w, r, http.StatusNotFound, "NOT_FOUND", "QRISGate is not enabled on this server", false)
 		return
 	}
-	steps := t.TestWebhook(r.Context(), PrincipalFrom(r.Context()).MerchantID)
+	mid := PrincipalFrom(r.Context()).MerchantID
+	steps := t.TestConnection(r.Context(), mid, true)
+	seen, err := d.QRISGate.ListenerSeen(r.Context(), mid)
+	if err != nil {
+		d.internalErr(w, r, "qrisgate listener seen", err)
+		return
+	}
+	// The app sends a heartbeat every minute; 5 minutes of silence means it is off or has no connection.
+	switch {
+	case seen == nil:
+		steps = append(steps, gateway.ConnectionStep{Name: "listener", Code: "never_seen", Message: "Listener belum pernah terhubung"})
+	case time.Since(*seen) > 5*time.Minute:
+		steps = append(steps, gateway.ConnectionStep{Name: "listener", Code: "stale", Message: seen.UTC().Format(time.RFC3339)})
+	default:
+		steps = append(steps, gateway.ConnectionStep{Name: "listener", OK: true, Message: seen.UTC().Format(time.RFC3339)})
+	}
 	all := true
 	for _, s := range steps {
 		all = all && s.OK

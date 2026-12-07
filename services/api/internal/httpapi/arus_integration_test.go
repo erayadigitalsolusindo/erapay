@@ -187,7 +187,7 @@ func TestARUSIssueKeyRequiresApprovedMerchantAndIsSingle(t *testing.T) {
 
 func TestARUSListenerSetupReusesSecretAndNeedsKeyToken(t *testing.T) {
 	w := setup(t)
-	if _, err := w.db.Exec(t.Context(), `UPDATE merchants SET legal_name = 'Legacy Toko', display_name = 'Legacy Toko', mode = 'production' WHERE id = $1`, w.midA); err != nil {
+	if _, err := w.db.Exec(t.Context(), `UPDATE merchants SET legal_name = 'Legacy Toko', display_name = 'Legacy Toko' WHERE id = $1`, w.midA); err != nil {
 		t.Fatal(err)
 	}
 	const provision, keyTok = "arus-provision-test-token-that-is-long-enough", "arus-key-test-token-that-is-long-enough-xx"

@@ -92,7 +92,7 @@
 	{/if}
 
 	<!-- checklist -->
-	<div class="mb-6 rounded-xl border border-[#E5E8ED] bg-white p-5 shadow-sm">
+	<div class="mb-3 rounded-xl border border-[#E5E8ED] bg-white p-4 shadow-sm">
 		<div class="mb-3 flex items-center justify-between">
 			<h2 class="text-base font-bold text-[#1A2530]">{t('ky.st.checklist')}</h2>
 			<span class="text-[12px] font-semibold text-[#7A8894]">{doneN}/{check.length}</span>
@@ -103,7 +103,7 @@
 		<ul class="grid grid-cols-1 gap-2 sm:grid-cols-2">
 			{#each check as c (c.section)}
 				<li
-					class="flex items-center gap-2.5 rounded-md border px-3 py-2.5
+					class="flex items-center gap-2.5 rounded-md border px-3 py-1.5
 					{c.complete ? 'border-[#D5EDE0] bg-[#F2FAF6]' : c.needs_revision ? 'border-[#F3C1C1] bg-[#FDF4F4]' : 'border-[#E5E8ED] bg-[#F7F9FB]'}"
 				>
 					<span
@@ -130,34 +130,34 @@
 	{#if needsAction}
 		<a
 			href={ctaHref}
-			class="mb-6 block cursor-pointer rounded-md bg-[#D32F2F] px-5 py-3 text-center text-[14px] font-bold tracking-wide text-white shadow-sm transition hover:bg-[#B02424]"
+			class="mb-3 block cursor-pointer rounded-md bg-[#D32F2F] px-5 py-2 text-center text-[13px] font-bold tracking-wide text-white shadow-sm transition hover:bg-[#B02424]"
 		>
 			{ctaLabel}
 		</a>
 	{/if}
 
 	<!-- isian (mode baca) -->
-	<div class="mt-6 space-y-6">
-		<section class="rounded-xl border border-[#E5E8ED] bg-white p-5 shadow-sm">
-			<h2 class="mb-4 text-base font-bold text-[#1A2530]">{t('ky.st.s1')}</h2>
+	<div class="mt-3 space-y-3">
+		<section class="rounded-xl border border-[#E5E8ED] bg-white p-4 shadow-sm">
+			<h2 class="mb-2 text-sm font-bold text-[#1A2530]">{t('ky.st.s1')}</h2>
 			<CompanySection data={profile.company} notes={profile.notes} locked api={NOOP} errors={{}} />
 		</section>
-		<section class="rounded-xl border border-[#E5E8ED] bg-white p-5 shadow-sm">
-			<h2 class="mb-4 text-base font-bold text-[#1A2530]">{t('ky.st.s2')}</h2>
+		<section class="rounded-xl border border-[#E5E8ED] bg-white p-4 shadow-sm">
+			<h2 class="mb-2 text-sm font-bold text-[#1A2530]">{t('ky.st.s2')}</h2>
 			<RepresentativeSection data={profile.representative} notes={profile.notes} locked ktp={profile.representative.ktp} ktpBack={profile.representative.ktp_back} api={NOOP} errors={{}} />
 		</section>
-		<section class="rounded-xl border border-[#E5E8ED] bg-white p-5 shadow-sm">
-			<h2 class="mb-4 text-base font-bold text-[#1A2530]">{t('ky.st.s3')}</h2>
+		<section class="rounded-xl border border-[#E5E8ED] bg-white p-4 shadow-sm">
+			<h2 class="mb-2 text-sm font-bold text-[#1A2530]">{t('ky.st.s3')}</h2>
 			<BrandSection data={profile.brand} notes={profile.notes} locked api={NOOP} errors={{}} />
 		</section>
-		<section class="rounded-xl border border-[#E5E8ED] bg-white p-5 shadow-sm">
-			<h2 class="mb-4 text-base font-bold text-[#1A2530]">{t('ky.st.s4')}</h2>
+		<section class="rounded-xl border border-[#E5E8ED] bg-white p-4 shadow-sm">
+			<h2 class="mb-2 text-sm font-bold text-[#1A2530]">{t('ky.st.s4')}</h2>
 			<DocumentsSection documents={profile.documents} notes={profile.notes} locked api={NOOP} errors={{}} approved={profile.status === 'approved'} personal={profile.company.entity_type === 'Perorangan'} />
 		</section>
 	</div>
 
 	{#if profile.notes.length > 0}
-		<section class="mt-6 rounded-xl border border-[#F3C1C1] bg-[#FDF4F4] p-5 shadow-sm">
+		<section class="mt-3 rounded-xl border border-[#F3C1C1] bg-[#FDF4F4] p-4 shadow-sm">
 			<h2 class="mb-3 text-base font-bold text-[#B02424]">{t('ky.st.reviewer')}</h2>
 			<ul class="space-y-2">
 				{#each profile.notes as n (n.id)}

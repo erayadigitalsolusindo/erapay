@@ -52,9 +52,13 @@ func TestMerchantMenusDynamic(t *testing.T) {
 		return out
 	}
 	m := menus("owner@a.test")
-	for _, h := range []string{"/dashboard/finance/settlement", "/dashboard/finance/payouts", "/dashboard/finance/refunds", "/dashboard/merchant"} {
-		if !m[h] {
-			t.Fatalf("owner must see %s: %v", h, m)
+	// Menu Finance dicabut dari role merchant secara default (migrasi 0031); menu merchant tetap ada.
+	if !m["/dashboard/merchant"] {
+		t.Fatalf("owner must see /dashboard/merchant: %v", m)
+	}
+	for _, h := range []string{"/dashboard/finance/settlement", "/dashboard/finance/payouts", "/dashboard/finance/refunds"} {
+		if m[h] {
+			t.Fatalf("owner must not see %s by default: %v", h, m)
 		}
 	}
 	if m["/dashboard/finance/merchants"] || m["/dashboard/admin/access"] {
@@ -68,7 +72,13 @@ func TestMerchantMenusDynamic(t *testing.T) {
 	if err := w.svc.SetMenuAccess(t.Context(), "/dashboard/finance/merchants", ownerRole, true, "", ""); err == nil {
 		t.Fatal("platform-only menu must not be assignable to a merchant role")
 	}
-	// Dicabut dari matriks -> hilang dari sidebar tanpa kode.
+	// Diberikan lewat matriks -> muncul tanpa kode; dicabut -> hilang lagi.
+	if err := w.svc.SetMenuAccess(t.Context(), "/dashboard/finance/settlement", ownerRole, true, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if !menus("owner@a.test")["/dashboard/finance/settlement"] {
+		t.Fatal("granted menu not visible")
+	}
 	if err := w.svc.SetMenuAccess(t.Context(), "/dashboard/finance/settlement", ownerRole, false, "", ""); err != nil {
 		t.Fatal(err)
 	}

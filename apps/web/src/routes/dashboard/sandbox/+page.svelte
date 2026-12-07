@@ -14,7 +14,7 @@ Authorization: Bearer epk_sbx_…
 </script>
 
 <h1 class="text-xl font-extrabold">{t('sb.title')}</h1>
-<p class="muted mt-1 mb-4 max-w-2xl text-xs">{t('sb.sub')}</p>
+<p class="muted mt-1 mb-4 text-xs">{t('sb.sub')}</p>
 
 {#if st === null}
 	<p class="card p-5 text-xs font-semibold text-red-700" role="alert">{t('sb.loadFail')}</p>

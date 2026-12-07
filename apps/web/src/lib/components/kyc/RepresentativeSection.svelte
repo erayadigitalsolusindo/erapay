@@ -78,12 +78,12 @@
 	}
 </script>
 
-<div class="space-y-5">
+<div class="space-y-3">
 	<ReviewNote notes={notes} section="representative" />
 	{#if locked}
 		<p class="text-[13px] text-[#7A8894]">{t('ky.locked')}</p>
 	{/if}
-	<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+	<div class="grid grid-cols-1 gap-x-3 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-4">
 		<TextField id="kyc-rep-name" label={t('ky.rep.name')} bind:value={form.name} error={errs.name} />
 		<SelectField id="kyc-rep-position" label={t('ky.rep.position')} options={POSITIONS} bind:value={form.position} error={errs.position} />
 		<PhoneField id="kyc-rep-phone" label={t('ky.rep.phone')} bind:value={form.phone} error={errs.phone} />
@@ -98,7 +98,7 @@
 					hint={t('ky.rep.nikHint')} error={errs.id_number} />
 			</div>
 		{/if}
-		<div class="grid grid-cols-1 gap-4 sm:col-span-2 sm:grid-cols-2">
+		<div class="grid grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-2 lg:col-span-4">
 			<FileCard
 				label={t('ky.rep.ktpFront')}
 				hint={t('ky.file.hint15')}
@@ -125,7 +125,7 @@
 	<button
 		type="button"
 		disabled={locked || saving || busy}
-		class="h-10 rounded-md bg-[#D32F2F] px-5 text-[13px] font-bold tracking-wide text-white transition hover:bg-[#B02424] disabled:cursor-not-allowed disabled:opacity-50"
+		class="h-9 rounded-md bg-[#D32F2F] px-4 text-[13px] font-bold tracking-wide text-white transition hover:bg-[#B02424] disabled:cursor-not-allowed disabled:opacity-50"
 		onclick={save}
 	>
 		{saving ? t('ky.saving') : t('ky.rep.save')}

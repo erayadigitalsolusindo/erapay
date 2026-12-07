@@ -55,14 +55,13 @@ export const actions: Actions = {
 	saveProfile: async ({ request, cookies, locals, fetch }) => {
 		const t = token(cookies, locals);
 		const f = await request.formData();
-		const r = await call<Profile>(fetch, t, 'PUT', '/v1/profile', { full_name: str(f, 'full_name'), phone: str(f, 'phone') });
-		if (!r.ok) return fail(r.status === 0 ? 503 : 400, { section: 'profile', message: r.message });
-		return { section: 'profile', ok: true };
-	},
-
-	saveIdentity: async ({ request, cookies, locals, fetch }) => {
-		const t = token(cookies, locals);
-		const f = await request.formData();
+		// Satu form untuk akun + identitas: hanya bagian yang berubah yang dikirim ke API.
+		if (f.get('profile_dirty') === '1') {
+			const r = await call<Profile>(fetch, t, 'PUT', '/v1/profile', { full_name: str(f, 'full_name'), phone: str(f, 'phone') });
+			if (!r.ok) return fail(r.status === 0 ? 503 : 400, { section: 'profile', message: r.message });
+		}
+		if (f.get('id_dirty') !== '1') return { section: 'profile', ok: true };
+		// PUT identitas menimpa semua kolom; data badan usaha (tidak diedit di sini) ikut dikirim apa adanya agar tidak terhapus.
 		const identity = {
 			id_number: str(f, 'id_number'),
 			place_of_birth: str(f, 'place_of_birth'),

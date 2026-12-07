@@ -11,7 +11,7 @@
 	const fmt = (iso: string) => new Date(iso).toLocaleString(i18n.locale, { dateStyle: 'medium', timeStyle: 'short' });
 </script>
 
-<p class="muted mb-5 max-w-2xl text-xs">{t('rf.note')}</p>
+<p class="muted mb-5 text-xs">{t('rf.note')}</p>
 {#if form?.message}<p class="mb-4 text-xs font-semibold text-red-700" role="alert">{form.message}</p>{/if}
 
 <div class="card overflow-hidden">

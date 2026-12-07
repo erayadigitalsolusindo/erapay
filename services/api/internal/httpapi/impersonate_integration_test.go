@@ -87,7 +87,7 @@ func TestDewaImpersonation(t *testing.T) {
 	if r := w.do(t, c, "GET", "/v1/merchant/profile", "", imp); r.StatusCode != 200 {
 		t.Fatalf("profile: %d", r.StatusCode)
 	}
-	if menus := jsonStr(decode(t, w.do(t, c, "GET", "/v1/menus", "", imp))); !strings.Contains(menus, "/dashboard/api-keys") {
+	if menus := jsonStr(decode(t, w.do(t, c, "GET", "/v1/menus", "", imp))); !strings.Contains(menus, "/dashboard/integrasi") {
 		t.Fatalf("impersonated sidebar should follow merchant_owner: %s", menus)
 	}
 

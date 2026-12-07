@@ -68,17 +68,17 @@
 
 <div class="w-full">
 	<!-- header status -->
-	<div class="relative mb-5 overflow-hidden rounded-2xl border border-merah-gelap/10 bg-white p-5 shadow-sm">
+	<div class="relative mb-3 overflow-hidden rounded-xl border border-merah-gelap/10 bg-white px-4 py-3 shadow-sm">
 		<div class="pointer-events-none absolute -right-10 -top-12 size-40 rounded-full bg-emas/20 blur-2xl"></div>
 		<div class="relative flex flex-wrap items-center justify-between gap-3">
 			<div>
-				<h1 class="font-display text-2xl font-extrabold text-merah-gelap">{t('kw.title')}</h1>
-				<p class="mt-0.5 text-[13px] text-merah-gelap/60">{t('kw.sub')}</p>
+				<h1 class="font-display text-lg leading-tight font-extrabold text-merah-gelap">{t('kw.title')}</h1>
+				<p class="text-[12px] text-merah-gelap/60">{t('kw.sub')}</p>
 			</div>
 			<KycStatusBadge status={profile.status} recheck={profile.recheck} />
 		</div>
-		<div class="relative mt-4 flex items-center gap-3">
-			<div class="h-2 flex-1 overflow-hidden rounded-full bg-merah-gelap/10">
+		<div class="relative mt-2 flex items-center gap-3">
+			<div class="h-1.5 flex-1 overflow-hidden rounded-full bg-merah-gelap/10">
 				<div
 					class="h-full rounded-full bg-linear-to-r from-merah to-emas transition-all duration-700"
 					style="width: {pct}%"
@@ -89,24 +89,24 @@
 	</div>
 
 	{#if profile.recheck}
-		<div class="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-[13px] text-amber-900">
+		<div class="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
 			{t('kw.recheck')}
 		</div>
 	{/if}
 	{#if flagCount > 0}
-		<div class="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-[13px] text-red-800">
+		<div class="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800">
 			<b>{t('kw.fixTitle')}</b> {t('kw.fixBody')}
 		</div>
 	{/if}
 
 	<!-- tab bar -->
-	<div class="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4" role="tablist">
+	<div class="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4" role="tablist">
 		{#each TABS as tab, i (tab.key)}
 			<button
 				type="button"
 				role="tab"
 				aria-selected={active === tab.key}
-				class="rounded-xl border px-3 py-2.5 text-left transition focus-visible:ring-4 focus-visible:ring-emas/60
+				class="rounded-lg border px-3 py-1.5 text-left transition focus-visible:ring-4 focus-visible:ring-emas/60
 					{active === tab.key ? 'border-merah bg-white shadow-sm' : 'border-merah-gelap/10 bg-white/60 hover:bg-white'}"
 				onclick={() => (active = tab.key)}
 			>
@@ -130,9 +130,9 @@
 	</div>
 
 	<!-- kartu putih bagian aktif -->
-	<div class="relative overflow-hidden rounded-2xl border border-merah-gelap/10 bg-white shadow-sm">
+	<div class="relative overflow-hidden rounded-xl border border-merah-gelap/10 bg-white shadow-sm">
 	<div
-		class="p-5 transition-[filter] duration-700 sm:p-6 {valid && !reveal ? 'pointer-events-none select-none blur-md' : ''}"
+		class="p-4 transition-[filter] duration-700 {valid && !reveal ? 'pointer-events-none select-none blur-md' : ''}"
 		aria-hidden={valid && !reveal}
 		inert={valid && !reveal}
 	>
@@ -174,11 +174,11 @@
 	{/if}
 
 	<!-- navigasi + kirim -->
-	<div class="mt-5 flex flex-col-reverse items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
+	<div class="mt-3 flex flex-col-reverse items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
 		<button
 			type="button"
 			disabled={idx === 0}
-			class="h-10 rounded-xl border border-merah-gelap/15 bg-white px-5 text-[13px] font-semibold text-merah-gelap/80 transition hover:bg-gading focus-visible:ring-4 focus-visible:ring-emas/60 disabled:cursor-not-allowed disabled:opacity-40"
+			class="h-9 rounded-md border border-merah-gelap/15 bg-white px-4 text-[13px] font-semibold text-merah-gelap/80 transition hover:bg-gading focus-visible:ring-4 focus-visible:ring-emas/60 disabled:cursor-not-allowed disabled:opacity-40"
 			onclick={() => (active = TABS[idx - 1].key)}
 		>
 				{t('kw.prev')}
@@ -190,7 +190,7 @@
 			{#if active !== 'documents'}
 				<button
 					type="button"
-					class="h-10 rounded-xl bg-merah px-5 text-[13px] font-bold tracking-wide text-white transition hover:bg-merah-tua focus-visible:ring-4 focus-visible:ring-emas/60"
+					class="h-9 rounded-md bg-merah px-4 text-[13px] font-bold tracking-wide text-white transition hover:bg-merah-tua focus-visible:ring-4 focus-visible:ring-emas/60"
 					disabled={moving}
 						onclick={next}
 				>
@@ -200,7 +200,7 @@
 				<button
 					type="button"
 					disabled={submitting || !allDone}
-					class="h-10 rounded-xl bg-emerald-700 px-5 text-[13px] font-bold tracking-wide text-white transition hover:bg-emerald-800 focus-visible:ring-4 focus-visible:ring-emas/60 disabled:cursor-not-allowed disabled:opacity-50"
+					class="h-9 rounded-md bg-emerald-700 px-4 text-[13px] font-bold tracking-wide text-white transition hover:bg-emerald-800 focus-visible:ring-4 focus-visible:ring-emas/60 disabled:cursor-not-allowed disabled:opacity-50"
 					onclick={doSubmit}
 				>
 					{submitting ? t('kw.sending') : t('kw.submit')}

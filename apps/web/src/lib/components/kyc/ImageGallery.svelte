@@ -43,7 +43,7 @@
 </script>
 
 <div class="w-full">
-	<label class="mb-1.5 block text-[13px] font-semibold text-[#1A2530]">{t('ky.gal.title')}</label>
+	<label class="mb-1 block text-[12px] font-semibold text-[#1A2530]">{t('ky.gal.title')}</label>
 	<p class="mb-2 text-[12px] text-[#7A8894]">{t('ky.gal.note')}</p>
 	<div class="flex flex-wrap gap-2">
 		{#each evidences as ev (ev.id)}

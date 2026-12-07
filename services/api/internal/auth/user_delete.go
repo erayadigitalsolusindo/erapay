@@ -42,6 +42,9 @@ func (s *Service) DeleteUser(ctx context.Context, userID, actor, requestID strin
 	if err != nil {
 		return nil, err
 	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
 	return touched, nil
 }
 

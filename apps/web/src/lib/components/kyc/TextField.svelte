@@ -34,11 +34,11 @@
 </script>
 
 <div class="w-full">
-	<label for={id} class="mb-1.5 block text-[13px] font-semibold text-[#1A2530]">{label}</label>
+	<label for={id} class="mb-1 block text-[12px] font-semibold text-[#1A2530]">{label}</label>
 	{#if masked}
 		<div
 			id={id}
-			class="flex h-10 w-full items-center rounded-md border border-[#CBD2D9] bg-[#E5E8ED] px-3 text-[14px] tracking-widest text-[#42505C]"
+			class="flex h-9 w-full items-center rounded-md border border-[#CBD2D9] bg-[#E5E8ED] px-3 text-[13px] tracking-widest text-[#42505C]"
 		>
 			{value || '—'}
 			<span class="ml-auto text-[11px] font-medium tracking-normal text-[#7A8894]">{t('ky.tf.closed')}</span>
@@ -54,17 +54,18 @@
 			readonly={readonly || undefined}
 			aria-invalid={!!error}
 			aria-describedby={error ? `${id}-err` : hint ? `${id}-hint` : undefined}
-			class="h-10 w-full rounded-md border px-3 text-[14px] text-[#1A2530] outline-none transition
+			class="h-9 w-full rounded-md border px-3 text-[13px] text-[#1A2530] outline-none transition
 				placeholder:text-[#9AA6B2] focus:border-[#D32F2F] focus:ring-2 focus:ring-[#D32F2F]/15 disabled:cursor-not-allowed
 				{readonly ? 'bg-[#E5E8ED] border-[#CBD2D9] text-[#42505C]' : 'bg-white'}
 				{error ? 'border-[#D32F2F]' : 'border-[#CBD2D9]'}"
 		/>
 	{/if}
-	<div class="mt-1 flex items-start justify-between gap-3">
+	{#if error || hint || max > 0}
+	<div class="mt-0.5 flex items-start justify-between gap-3">
 		{#if error}
-			<p id="{id}-err" class="text-[12px] font-medium text-[#D32F2F]">{error}</p>
+			<p id="{id}-err" class="text-[11px] font-medium text-[#D32F2F]">{error}</p>
 		{:else if hint}
-			<p id="{id}-hint" class="text-[12px] text-[#7A8894]">{hint}</p>
+			<p id="{id}-hint" class="text-[11px] text-[#7A8894]">{hint}</p>
 		{:else}
 			<span></span>
 		{/if}
@@ -74,4 +75,5 @@
 			</p>
 		{/if}
 	</div>
+	{/if}
 </div>

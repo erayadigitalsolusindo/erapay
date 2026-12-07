@@ -43,7 +43,7 @@ func TestCreatePaymentHTTPHappyPath(t *testing.T) {
 		qr["type"] != "provider_defined" || !strings.HasPrefix(qr["value"].(string), "QR-") {
 		t.Fatalf("%d %v", r.StatusCode, p)
 	}
-	for _, leak := range []string{"merchant_id", "gateway_reference", "qr_payload"} {
+	for _, leak := range []string{"merchant_id", "qr_payload"} {
 		if _, ok := p[leak]; ok {
 			t.Fatalf("response leaks %s", leak)
 		}

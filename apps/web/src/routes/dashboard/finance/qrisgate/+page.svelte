@@ -10,7 +10,7 @@
 </script>
 
 <h1 class="text-xl font-extrabold">{t('nav.fQrisgate')}</h1>
-<p class="muted mt-1 mb-4 max-w-2xl text-xs">{t('nav.fQrisgate.desc')}</p>
+<p class="muted mt-1 mb-4 text-xs">{t('nav.fQrisgate.desc')}</p>
 {#if form?.message}<p class="mb-3 text-xs font-semibold text-red-700" role="alert">{form.message}</p>{/if}
 
 {#if data.topups === null}

@@ -19,6 +19,7 @@ export const ja: Record<Key, string> = {
 	'cb.toggle': '選択肢を開く',
 	'cb.none': '該当なし',
 	'dr.placeholder': '期間を選択',
+	'dp.placeholder': '日付を選択',
 	'dr.clear': '日付をクリア',
 	'dr.today': '今日',
 	'dr.last7': '過去7日間',

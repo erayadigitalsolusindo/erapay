@@ -82,16 +82,15 @@
 	}
 </script>
 
-<div class="space-y-5">
+<div class="space-y-3">
 	<ReviewNote notes={notes} section="brand" />
 	{#if locked}
 		<p class="text-[13px] text-[#7A8894]">{t('ky.locked')}</p>
 	{/if}
-	<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+	<div class="grid grid-cols-1 gap-x-3 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-4">
 		<TextField id="kyc-brand-id" label={t('ky.br.id')} value={form.brand_id} hint={t('ky.br.idHint')} readonly />
 		<TextField id="kyc-brand-name" label={t('ky.br.name')} bind:value={form.name} error={errs.name} />
 		<SelectField id="kyc-brand-cat" label={t('ky.br.cat')} options={CATEGORIES} bind:value={form.category} error={errs.category} />
-		<div class="grid grid-cols-2 gap-4 sm:col-span-2">
 			<TextField
 				id="kyc-brand-amount"
 				label={t('ky.br.amount')}
@@ -106,9 +105,8 @@
 				bind:value={count}
 				error={errs.monthly_count}
 			/>
-		</div>
-		<div class="sm:col-span-2">
-			<TextareaField id="kyc-brand-desc" label={t('ky.br.desc')} bind:value={form.description} error={errs.description} />
+		<div class="sm:col-span-2 lg:col-span-3">
+			<TextareaField id="kyc-brand-desc" label={t('ky.br.desc')} bind:value={form.description} error={errs.description} rows={2} />
 		</div>
 		<div>
 			<FileCard
@@ -126,7 +124,7 @@
 		<div class="sm:col-span-2">
 			<ImageGallery evidences={data.evidences ?? []} busy={evBusy} {locked} error={uploadErrors.evidence} onadd={onAddEvidence} ondelete={onDeleteEvidence} />
 		</div>
-		<div class="sm:col-span-2">
+		<div class="sm:col-span-2 lg:col-span-1">
 			<LinkList {links} {locked} error={errs.links} onchange={(v) => (links = v)} />
 		</div>
 	</div>
@@ -134,7 +132,7 @@
 	<button
 		type="button"
 		disabled={locked || saving || busy}
-		class="h-10 rounded-md bg-[#D32F2F] px-5 text-[13px] font-bold tracking-wide text-white transition hover:bg-[#B02424] disabled:cursor-not-allowed disabled:opacity-50"
+		class="h-9 rounded-md bg-[#D32F2F] px-4 text-[13px] font-bold tracking-wide text-white transition hover:bg-[#B02424] disabled:cursor-not-allowed disabled:opacity-50"
 		onclick={save}
 	>
 		{saving ? t('ky.saving') : t('ky.br.save')}

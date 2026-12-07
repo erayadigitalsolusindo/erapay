@@ -87,7 +87,7 @@
 				{#if menu === 'profil'}
 					<div bind:this={profilMenu} class="card pop-menu absolute top-full right-0 z-30 mt-2 w-64 p-1.5 shadow-lg">
 						<div class="flex items-center gap-3 px-3 py-2.5">
-							<span class="grid size-9 shrink-0 place-items-center rounded-full bg-merah text-xs font-bold text-white">{inisial}</span>
+							<span class="grid size-9 shrink-0 place-items-center rounded-md bg-merah text-xs font-bold text-white">{inisial}</span>
 							<span class="min-w-0">
 								<span class="block truncate text-xs font-bold">{nama}</span>
 								<span class="muted block truncate text-[11px]">{user.email}</span>
@@ -98,6 +98,18 @@
 							<a href="/dashboard/profil" onclick={() => (menu = '')} class="group flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold hover:bg-ink/5">
 								<svg class="size-4 text-merah transition group-hover:scale-110" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
 								{t('pr.menu')}
+							</a>
+						{/if}
+						{#if user.merchantId && user.permissions?.includes('merchant:read')}
+							<a href="/dashboard/merchant" onclick={() => (menu = '')} class="group flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold hover:bg-ink/5">
+								<svg class="size-4 text-merah transition group-hover:scale-110" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9l1.5-5h13L20 9"/><path d="M4 9v11h16V9"/></svg>
+								{t('nav.myMerchant')}
+							</a>
+						{/if}
+						{#if user.merchantId && user.permissions?.includes('merchant:write')}
+							<a href="/dashboard/onboarding" onclick={() => (menu = '')} class="group flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold hover:bg-ink/5">
+								<svg class="size-4 text-merah transition group-hover:scale-110" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6"/><path d="m16 19 2 2 4-4"/></svg>
+								{t('nav.account')}
 							</a>
 						{/if}
 						<form method="POST" action="/logout">

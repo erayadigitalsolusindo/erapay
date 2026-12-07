@@ -19,7 +19,7 @@
 	<p class="mb-4 text-xs font-semibold text-emerald-700" role="status">{t('fin.booked', { n: form.booked.payment_count, net: formatIDR(form.booked.expected_net) })}</p>
 {/if}
 {#if form?.mismatch}
-	<p class="mb-4 max-w-2xl rounded-xl border border-red-700/30 bg-red-500/10 p-3 text-xs font-semibold text-red-700" role="alert">
+	<p class="mb-4 rounded-xl border border-red-700/30 bg-red-500/10 p-3 text-xs font-semibold text-red-700" role="alert">
 		{t('fin.mismatch', { reported: formatIDR(form.mismatch.reported), expected: formatIDR(form.mismatch.expected), diff: formatIDR(form.mismatch.diff) })}
 	</p>
 {/if}

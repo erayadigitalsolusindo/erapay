@@ -81,7 +81,7 @@
 	}
 </script>
 
-<div class="space-y-5">
+<div class="space-y-2">
 	<ReviewNote notes={notes} section="documents" />
 	{#if locked}
 		<p class="text-[13px] text-[#7A8894]">{t('ky.docsLocked')}</p>
@@ -92,8 +92,8 @@
 			inert={personal}
 			aria-hidden={personal}
 		>
-		<div class="grid grid-cols-1 gap-5 md:grid-cols-2">
-			<div class="space-y-3">
+		<div class="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+			<div class="space-y-2">
 				<FileCard
 					label={t('ky.doc.npwp')}
 					hint={t('ky.file.hint15')}
@@ -107,7 +107,7 @@
 					placeholder={documents.npwp_number ?? ''}
 					hint={t('ky.doc.npwpHint')} error={err('npwp_number')} />
 			</div>
-			<div class="space-y-3">
+			<div class="space-y-2">
 				<FileCard
 					label={t('ky.doc.akta')}
 					hint={t('ky.file.hint25')}
@@ -119,7 +119,7 @@
 					onfile={(f) => upload('akta', f)}
 				/>
 			</div>
-			<div class="space-y-3">
+			<div class="space-y-2">
 				<FileCard
 					label={t('ky.doc.sk')}
 					hint={t('ky.doc.skHint')}
@@ -130,7 +130,7 @@
 					onfile={(f) => upload('sk_kemenkumham', f)}
 				/>
 			</div>
-			<div class="space-y-3">
+			<div class="space-y-2">
 				<FileCard
 					label={t('ky.doc.izin')}
 					hint={t('ky.doc.izinHint')}
@@ -141,7 +141,8 @@
 					onfile={(f) => upload('izin_usaha', f)}
 				/>
 			</div>
-			<div class="space-y-3 md:col-span-2">
+			<!-- Layar lebar: kartu NIB + nomor NIB + KBLI dalam satu baris. -->
+			<div class="grid gap-2 md:col-span-2 lg:col-span-4 lg:grid-cols-4 lg:gap-3">
 				<FileCard
 					label={t('ky.doc.nib')}
 					hint={t('ky.file.hint15')}
@@ -151,7 +152,7 @@
 					error={err('nib')}
 					onfile={(f) => upload('nib', f)}
 				/>
-				<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+				<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-2">
 					<TextField id="kyc-nib-num" label={t('ky.doc.nibNo')} inputmode="numeric" bind:value={nibNumber} hint={t('ky.doc.nibHint')} error={err('nib_number')} />
 					<TextField id="kyc-kbli" label={t('ky.doc.kbli')} inputmode="numeric" bind:value={kbli} hint={t('ky.doc.kbliHint')} error={err('kbli')} />
 				</div>
@@ -172,7 +173,7 @@
 			<button
 				type="button"
 				disabled={saving}
-				class="h-10 rounded-xl border border-merah bg-white px-5 text-[13px] font-bold text-merah transition hover:bg-gading focus-visible:ring-4 focus-visible:ring-emas/60 disabled:cursor-not-allowed disabled:opacity-50"
+				class="h-9 rounded-md border border-merah bg-white px-4 text-[13px] font-bold text-merah transition hover:bg-gading focus-visible:ring-4 focus-visible:ring-emas/60 disabled:cursor-not-allowed disabled:opacity-50"
 				onclick={saveNumbers}
 			>{saving ? t('ky.doc.saving') : t('ky.doc.saveNumbers')}</button>
 		</div>

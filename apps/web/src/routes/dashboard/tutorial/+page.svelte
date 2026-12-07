@@ -78,7 +78,7 @@ export function verify(secret, header, rawBody, tol = 300) {
 	</div>
 {/snippet}
 
-<header class="mb-6 max-w-3xl">
+<header class="mb-6">
 	<h1 class="text-xl font-extrabold">Tutorial integrasi</h1>
 	<p class="muted mt-1 text-sm">Panduan server-to-server untuk menyambungkan produk Anda ke EraPay. Selaras dengan backend; rujukan lengkap: <code>docs/API-INTEGRATOR.md</code>.</p>
 </header>

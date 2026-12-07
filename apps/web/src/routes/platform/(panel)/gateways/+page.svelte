@@ -76,7 +76,7 @@
 		<div class="pointer-events-none absolute -right-16 -top-20 size-56 rounded-full bg-emas/25 blur-3xl"></div>
 		<p class="relative text-[10px] font-bold uppercase tracking-[.25em] text-white/60">DEWA · {tx('pf.gw.kicker', 'Gateway pembayaran')}</p>
 		<h1 class="relative mt-0.5 font-display text-2xl font-extrabold">{tx('pf.gc.title', 'Kredensial gateway')}</h1>
-		<p class="relative mt-1 max-w-3xl text-xs leading-relaxed text-white/75">
+		<p class="relative mt-1 text-xs leading-relaxed text-white/75">
 			{tx('pf.gc.lead', 'Kelola Client ID, secret, dan private key gateway dari sini tanpa mengedit .env di server. Nilai disimpan terenkripsi dan tidak pernah ditampilkan lagi setelah disimpan.')}
 		</p>
 	</header>

@@ -27,7 +27,7 @@
 </script>
 
 <div class="w-full">
-	<div class="mb-1.5 flex items-baseline justify-between">
+	<div class="mb-1 flex items-baseline justify-between">
 		<label class="text-[13px] font-semibold text-[#1A2530]">{t('ky.lnk.title')}</label>
 		<span class="text-[11px] text-[#9AA6B2]">{links.length}/{max}</span>
 	</div>
@@ -43,7 +43,7 @@
 					disabled={locked}
 					placeholder={t('ky.lnk.ph')}
 					inputmode="url"
-					class="h-10 w-full rounded-md border bg-white px-3 text-[14px] text-[#1A2530] outline-none transition
+					class="h-9 w-full rounded-md border bg-white px-3 text-[13px] text-[#1A2530] outline-none transition
 						placeholder:text-[#9AA6B2] focus:border-[#D32F2F] focus:ring-2 focus:ring-[#D32F2F]/15 border-[#CBD2D9]
 						{locked ? 'bg-[#E5E8ED] text-[#42505C]' : ''}"
 				/>
@@ -51,7 +51,7 @@
 					<button
 						type="button"
 						aria-label={t('ky.lnk.remove')}
-						class="grid size-10 shrink-0 place-items-center rounded-md border border-[#CBD2D9] bg-white text-[#7A8894] transition hover:border-[#D32F2F] hover:text-[#D32F2F]"
+						class="grid size-9 shrink-0 place-items-center rounded-md border border-[#CBD2D9] bg-white text-[#7A8894] transition hover:border-[#D32F2F] hover:text-[#D32F2F]"
 						onclick={() => remove(i)}
 					>
 						<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12" /></svg>

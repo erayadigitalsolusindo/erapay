@@ -58,7 +58,7 @@
 
 <div class="space-y-5">
 	<header class="flex flex-wrap items-end justify-between gap-4">
-		<div class="max-w-2xl">
+		<div class="min-w-0 flex-1">
 			<h1 class="font-display text-2xl font-extrabold">{t('pf.nav.tenants')}</h1>
 			<p class="muted mt-1 text-[13px] leading-relaxed">
 				{t('pf.tn.sub')}

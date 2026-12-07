@@ -4,7 +4,7 @@
 	const { t } = getI18n();
 </script>
 
-<p class="muted mb-4 max-w-xl text-xs">{t('trx.newNote')}</p>
+<p class="muted mb-4 text-xs">{t('trx.newNote')}</p>
 
 <form method="POST" class="card max-w-sm space-y-4 p-6">
 	<input type="hidden" name="idempotencyKey" value={data.idempotencyKey} />
