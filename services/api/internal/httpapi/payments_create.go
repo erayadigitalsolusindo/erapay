@@ -98,6 +98,9 @@ func (d Deps) createPayment(w http.ResponseWriter, r *http.Request) {
 		if out.Replayed {
 			code = http.StatusOK
 		}
+		if code == http.StatusCreated {
+			w.Header().Set("Location", "/v1/payments/"+pay.ID)
+		}
 		writeJSON(w, code, pay)
 	}
 }

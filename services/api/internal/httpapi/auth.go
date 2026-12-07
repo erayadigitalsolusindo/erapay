@@ -36,8 +36,31 @@ type apiError struct {
 	Retryable bool   `json:"retryable"`
 }
 
+// problem is an RFC 9457 problem document. The nested "error" object duplicates code/message/request_id/retryable
+// for clients written against the earlier shape (ARUS, Listener, dashboard); drop it once they read the top level.
+type problem struct {
+	Type      string   `json:"type"`
+	Title     string   `json:"title"`
+	Status    int      `json:"status"`
+	Detail    string   `json:"detail"`
+	Instance  string   `json:"instance"`
+	Code      string   `json:"code"`
+	RequestID string   `json:"request_id"`
+	Retryable bool     `json:"retryable"`
+	Error     apiError `json:"error"`
+}
+
 func writeError(w http.ResponseWriter, r *http.Request, status int, code, msg string, retryable bool) {
-	writeJSON(w, status, map[string]apiError{"error": {code, msg, middleware.GetReqID(r.Context()), retryable}})
+	id := middleware.GetReqID(r.Context())
+	if (status == http.StatusTooManyRequests || status == http.StatusServiceUnavailable) && w.Header().Get("Retry-After") == "" {
+		w.Header().Set("Retry-After", "30")
+	}
+	w.Header().Set("Content-Type", "application/problem+json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(problem{
+		Type: "urn:erapay:error:" + code, Title: http.StatusText(status), Status: status, Detail: msg, Instance: r.URL.Path,
+		Code: code, RequestID: id, Retryable: retryable, Error: apiError{code, msg, id, retryable},
+	})
 }
 
 func tokenFrom(r *http.Request) string {

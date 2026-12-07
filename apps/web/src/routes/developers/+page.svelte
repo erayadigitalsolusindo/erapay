@@ -1,6 +1,7 @@
 <script lang="ts">
 	import '../../app.css';
 	import { API_HOST } from '../../lib/utils/apiHost';
+	import Logo from '../../lib/components/auth/Logo.svelte';
 
 	const BASE = `${API_HOST}/v1`;
 	const LANGS = ['cURL', 'Node.js', 'Python', 'PHP', 'Go'] as const;
@@ -8,6 +9,65 @@
 	let createLang = $state<Lang>('cURL');
 	let hookLang = $state<Lang>('Node.js');
 	let copied = $state('');
+
+	// Tautan "di halaman ini": gulir halus tanpa menulis #anchor ke URL.
+	function goto(e: MouseEvent, id: string) {
+		e.preventDefault();
+		document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+	}
+
+	// Pewarna sintaks ringan per bahasa (tanpa dependensi); keluaran sudah di-escape.
+	type Syn = 'sh' | 'js' | 'py' | 'php' | 'go' | 'json' | 'http';
+	const SYN: Record<Lang, Syn> = { cURL: 'sh', 'Node.js': 'js', Python: 'py', PHP: 'php', Go: 'go' };
+	const KW: Record<Syn, string> = {
+		sh: 'curl printf openssl',
+		js: 'const let var await async function return new if else for of in import export from',
+		py: 'import from def return if else elif for in not and or as with try except',
+		php: 'function return if else isset foreach as new',
+		go: 'func return if else var for range',
+		json: '',
+		http: ''
+	};
+	const LIT = new Set(['true', 'false', 'null', 'undefined', 'nil', 'True', 'False', 'None']);
+	const COMMENT: Record<Syn, string> = { sh: '#', js: '//', py: '#', php: '//', go: '//', json: '', http: '' };
+	const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+	function highlight(text: string, syn: Syn): string {
+		const kw = new Set(KW[syn].split(' '));
+		const c = COMMENT[syn];
+		const q = String.raw`"(?:\\.|[^"\\])*"`;
+		const re = new RegExp(
+			[
+				c ? `(?<com>${c}[^\n]*)` : '(?<com>(?!))',
+				`(?<key>${q}(?=\s*:))`,
+				String.raw`(?<str>${q}|'(?:\\.|[^'\\])*'|` + '`(?:\\\\.|[^`\\\\])*`)',
+				syn === 'sh' ? String.raw`(?<flag>(?<=\s)--?[A-Za-z][\w-]*)` : '(?<flag>(?!))',
+				syn === 'http' ? '(?<hdr>^[A-Za-z-]+(?=:))' : '(?<hdr>(?!))',
+				String.raw`(?<var>\$\{?[A-Za-z_]\w*\}?)`,
+				String.raw`(?<num>\b\d+(?:\.\d+)?\b)`,
+				String.raw`(?<word>[A-Za-z_]\w*)`
+			].join('|'),
+			'gm'
+		);
+		let out = '';
+		let last = 0;
+		for (const m of text.matchAll(re)) {
+			out += esc(text.slice(last, m.index));
+			last = m.index + m[0].length;
+			const g = m.groups!;
+			let cls = '';
+			if (g.com) cls = 'com';
+			else if (g.key) cls = 'key';
+			else if (g.str) cls = 'str';
+			else if (g.flag) cls = 'flag';
+			else if (g.hdr) cls = 'key';
+			else if (g.var) cls = 'var';
+			else if (g.num) cls = 'num';
+			else if (g.word) cls = kw.has(g.word) ? (syn === 'sh' ? 'fn' : 'kw') : LIT.has(g.word) ? 'lit' : text[last] === '(' ? 'fn' : '';
+			out += cls ? `<span class="t-${cls}">${esc(m[0])}</span>` : esc(m[0]);
+		}
+		return out + esc(text.slice(last));
+	}
 
 	async function copy(id: string, text: string) {
 		try {
@@ -111,16 +171,22 @@ def verify(secret: str, header: str, raw: bytes, tol: int = 300) -> bool:
   "data": { "payment": { "id": "…", "merchant_reference": "ORD-1001", "amount": 100000, "currency": "IDR",
     "payment_method": "QRIS", "status": "succeeded", "final_at": "…",
     "fee": { "bearer": "merchant", "mdr_fee": 700, "platform_fee": 1000, "merchant_net": 98300 } } } }`;
-	const errBody = `{ "error": { "code": "VALIDATION_ERROR", "message": "…", "request_id": "…", "retryable": false } }`;
+	const errBody = `HTTP/1.1 409 Conflict
+Content-Type: application/problem+json
+Retry-After: 2
+
+{ "type": "urn:erapay:error:IDEMPOTENCY_CONFLICT", "title": "Conflict", "status": 409,
+  "detail": "Idempotency-Key was used with a different request", "instance": "/v1/payments",
+  "code": "IDEMPOTENCY_CONFLICT", "request_id": "…", "retryable": false }`;
 
 	const endpoints = [
-		['POST', '/v1/payments', 'payment:create', 'Buat pembayaran QRIS (Idempotency-Key wajib)'],
-		['GET', '/v1/payments/{id}', 'payment:read', 'Baca satu pembayaran (QR tersedia selama pending)'],
-		['GET', '/v1/payments', 'payment:read', 'Daftar: status, merchant_reference, from, to, limit, cursor'],
-		['POST', '/v1/payments/{id}/inquiry', 'payment:read', 'Cek status manual ke gateway'],
-		['GET', '/v1/reports/summary', 'report:read', 'Ringkasan periode (maks 366 hari)'],
-		['GET', '/v1/balance', 'report:read', 'Saldo: payable, pending, available, in_payout, on_hold'],
-		['POST', '/v1/sandbox/payments/{id}/simulate', 'key sandbox', 'Simulasi paid | expired | failed (jika diaktifkan)']
+		['POST', '/v1/payments', 'Buat pembayaran QRIS (Idempotency-Key wajib)'],
+		['GET', '/v1/payments/{id}', 'Baca satu pembayaran (QR tersedia selama pending)'],
+		['GET', '/v1/payments', 'Daftar: status, merchant_reference, from, to, limit, cursor'],
+		['POST', '/v1/payments/{id}/inquiry', 'Cek status manual ke gateway'],
+		['GET', '/v1/reports/summary', 'Ringkasan periode (maks 366 hari)'],
+		['GET', '/v1/balance', 'Saldo: payable, pending, available, in_payout, on_hold'],
+		['POST', '/v1/sandbox/payments/{id}/simulate', 'Simulasi paid | expired | failed (hanya key sandbox, jika diaktifkan)']
 	];
 	const errors = [
 		['400', 'VALIDATION_ERROR', 'Body/parameter salah; field tak dikenal ditolak'],
@@ -169,16 +235,16 @@ def verify(secret: str, header: str, raw: bytes, tol: int = 300) -> bool:
 	</div>
 {/snippet}
 
-{#snippet code(id: string, label: string, text: string)}
+{#snippet code(id: string, label: string, text: string, syn: Syn)}
 	<div class="code">
 		<div class="bar"><span>{label}</span><button type="button" onclick={() => copy(id, text)}>{copied === id ? 'Tersalin' : 'Salin'}</button></div>
-		<pre><code>{text}</code></pre>
+		<pre><code>{@html highlight(text, syn)}</code></pre>
 	</div>
 {/snippet}
 
 <div class="dev">
 	<header class="top">
-		<a class="brand" href="/"><b>E</b> EraPay API</a>
+		<a class="brand" href="/"><Logo class="h-7" /><span>API</span></a>
 		<span class="pill">Dokumentasi Developer</span>
 		<span class="grow"></span>
 		<code class="host">{BASE}</code>
@@ -188,7 +254,7 @@ def verify(secret: str, header: str, raw: bytes, tol: int = 300) -> bool:
 	<div class="wrap">
 		<nav aria-label="Di halaman ini">
 			<p>Di halaman ini</p>
-			{#each toc as [id, label] (id)}<a href={`#${id}`}>{label}</a>{/each}
+			{#each toc as [id, label] (id)}<a href="/developers" onclick={(e) => goto(e, id)}>{label}</a>{/each}
 		</nav>
 
 		<main>
@@ -204,8 +270,8 @@ def verify(secret: str, header: str, raw: bytes, tol: int = 300) -> bool:
 
 			<section id="auth">
 				<h2>Autentikasi</h2>
-				<p>Buat key di dashboard → <a href="/dashboard/integrasi?tab=keys">Integrasi → API Keys</a> dengan scope <code>payment:create</code>, <code>payment:read</code>, <code>report:read</code>. Secret tampil sekali.</p>
-				{@render code('auth', 'Header', 'Authorization: Bearer epk_sbx_<secret>')}
+				<p>Buat key di dashboard → <a href="/dashboard/integrasi?tab=keys">Integrasi → API Keys</a>, lalu cukup beri nama key. Satu key sudah mencakup semua akses pembayaran (buat, baca, laporan, saldo) — tidak ada pilihan scope. Secret tampil sekali, simpan segera.</p>
+				{@render code('auth', 'Header', 'Authorization: Bearer epk_sbx_<secret>', 'http')}
 				<p class="muted">Uang keluar (payout, refund, rekening bank) tidak bisa dengan API key — hanya lewat sesi dashboard.</p>
 			</section>
 
@@ -223,8 +289,8 @@ def verify(secret: str, header: str, raw: bytes, tol: int = 300) -> bool:
 				<h2>Buat pembayaran</h2>
 				<p><code>POST /v1/payments</code>. Body hanya boleh: <code>merchant_reference</code>, <code>amount</code>, <code>currency</code>, <code>payment_method</code>, <code>description</code>, <code>outlet_id</code>, <code>expires_at</code>. Fee, status, dan gateway ditentukan server.</p>
 				{@render tabs(createLang, (l) => (createLang = l))}
-				{@render code('create', createLang, create[createLang])}
-				{@render code('created', 'Respons 201', created)}
+				{@render code('create', createLang, create[createLang], SYN[createLang])}
+				{@render code('created', 'Respons 201', created, 'json')}
 				<p><code>qr_code.value</code> adalah payload QRIS mentah — render sebagai QR di aplikasi Anda. Respons <code>202</code> dengan <code>status: "unknown"</code> <strong>bukan gagal</strong>: jangan buat pembayaran baru; tunggu webhook atau baca ulang.</p>
 			</section>
 
@@ -240,10 +306,10 @@ def verify(secret: str, header: str, raw: bytes, tol: int = 300) -> bool:
 				<h2>Daftar endpoint</h2>
 				<div class="scroll">
 					<table>
-						<thead><tr><th>Metode</th><th>Path</th><th>Scope</th><th>Keterangan</th></tr></thead>
+						<thead><tr><th>Metode</th><th>Path</th><th>Keterangan</th></tr></thead>
 						<tbody>
-							{#each endpoints as [m, p, s, d] (p + m)}
-								<tr><td><span class="m {m.toLowerCase()}">{m}</span></td><td><code>{p}</code></td><td><code>{s}</code></td><td>{d}</td></tr>
+							{#each endpoints as [m, p, d] (p + m)}
+								<tr><td><span class="m {m.toLowerCase()}">{m}</span></td><td><code>{p}</code></td><td>{d}</td></tr>
 							{/each}
 						</tbody>
 					</table>
@@ -253,10 +319,10 @@ def verify(secret: str, header: str, raw: bytes, tol: int = 300) -> bool:
 			<section id="webhook">
 				<h2>Webhook</h2>
 				<p>Daftarkan URL HTTPS di <a href="/dashboard/integrasi?tab=webhooks">Integrasi → Webhook</a>; simpan secret <code>whsec_…</code>. Event: <code>payment.succeeded|failed|expired|cancelled</code>, <code>refund.*</code>, <code>payout.*</code>. Header: <code>X-EraPay-Signature</code>, <code>X-EraPay-Event-Id</code>, <code>X-EraPay-Delivery-Attempt</code>.</p>
-				{@render code('event', 'Payload', event)}
+				{@render code('event', 'Payload', event, 'json')}
 				<p><code>X-EraPay-Signature: t=&lt;unix&gt;,v1=&lt;hex&gt;</code>, dengan <code>v1 = HMAC_SHA256(secret, "&lt;t&gt;." + raw_body)</code>. Hitung atas <strong>raw body</strong>, bandingkan constant-time, tolak bila <code>t</code> lebih dari 5 menit.</p>
 				{@render tabs(hookLang, (l) => (hookLang = l))}
-				{@render code('hook', `Verifikasi · ${hookLang}`, hook[hookLang])}
+				{@render code('hook', `Verifikasi · ${hookLang}`, hook[hookLang], SYN[hookLang])}
 				<ul>
 					<li>Balas <strong>2xx</strong> cepat (timeout 10 dtk). Gagal diulang hingga 8 kali lalu dead-letter; kirim ulang manual dari dashboard.</li>
 					<li><strong>At-least-once</strong>: simpan <code>id</code> event, abaikan duplikat. Urutan tidak dijamin; pakai <code>status</code> dan <code>final_at</code>.</li>
@@ -265,7 +331,8 @@ def verify(secret: str, header: str, raw: bytes, tol: int = 300) -> bool:
 
 			<section id="errors">
 				<h2>Error</h2>
-				{@render code('err', 'Format', errBody)}
+				<p>Error memakai <a href="https://www.rfc-editor.org/rfc/rfc9457" target="_blank" rel="noreferrer">RFC 9457</a> (<code>application/problem+json</code>). Cabangkan logika dari <code>code</code>, bukan dari <code>detail</code>. 429/503 membawa <code>Retry-After</code>; 201 membawa <code>Location</code>. Objek <code>error</code> bersarang (isi sama) masih dikirim untuk klien lama dan akan dihapus.</p>
+				{@render code('err', 'Format', errBody, 'http')}
 				<div class="scroll">
 					<table>
 						<tbody>{#each errors as [h, c, d] (h)}<tr><td><code>{h}</code></td><td><code>{c}</code></td><td>{d}</td></tr>{/each}</tbody>
@@ -276,7 +343,7 @@ def verify(secret: str, header: str, raw: bytes, tol: int = 300) -> bool:
 			<section id="sandbox">
 				<h2>Sandbox</h2>
 				<p>Pakai key <code>epk_sbx_…</code>. Payout di luar produksi adalah <em>dry run</em> — tidak ada transfer nyata. Ubah hasil pembayaran tanpa memindai QR:</p>
-				{@render code('sim', 'curl', `curl -X POST ${BASE}/sandbox/payments/<id>/simulate \\\n  -H "Authorization: Bearer epk_sbx_<secret>" \\\n  -d '{"outcome":"paid"}'   # paid | expired | failed`)}
+				{@render code('sim', 'curl', `curl -X POST ${BASE}/sandbox/payments/<id>/simulate \\\n  -H "Authorization: Bearer epk_sbx_<secret>" \\\n  -d '{"outcome":"paid"}'   # paid | expired | failed`, 'sh')}
 			</section>
 		</main>
 	</div>
@@ -288,7 +355,6 @@ def verify(secret: str, header: str, raw: bytes, tol: int = 300) -> bool:
 	.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 20px; background: rgba(11, 16, 32, 0.92); border-bottom: 1px solid var(--line); backdrop-filter: blur(8px); }
 	.top .grow { flex: 1; }
 	.brand { display: flex; align-items: center; gap: 8px; font-weight: 800; text-decoration: none; color: var(--fg) !important; }
-	.brand b { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--ac); color: #001; }
 	.host { color: var(--mut); font-size: 12px; }
 	.login { border: 1px solid var(--line); border-radius: 8px; padding: 4px 12px; text-decoration: none; font-weight: 700; }
 	.pill { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 11px; color: var(--mut); }
@@ -321,6 +387,15 @@ def verify(secret: str, header: str, raw: bytes, tol: int = 300) -> bool:
 	td, th { padding: 7px 10px 7px 0; border-top: 1px solid var(--line); vertical-align: top; }
 	thead th { border-top: 0; }
 	.m { border-radius: 5px; padding: 1px 7px; font-size: 11px; font-weight: 800; }
+	.code :global(.t-com) { color: #6b7a99; font-style: italic; }
+	.code :global(.t-str) { color: #a5e075; }
+	.code :global(.t-key) { color: #7fdbca; }
+	.code :global(.t-num) { color: #f78c6c; }
+	.code :global(.t-kw) { color: #c792ea; }
+	.code :global(.t-fn) { color: #82aaff; }
+	.code :global(.t-var) { color: #ffcb6b; }
+	.code :global(.t-flag) { color: #ff9cac; }
+	.code :global(.t-lit) { color: #f78c6c; }
 	.m.get { background: rgba(34, 197, 94, 0.18); color: #4ade80; }
 	.m.post { background: rgba(34, 211, 238, 0.18); color: var(--ac); }
 	ul { padding-left: 20px; }

@@ -97,3 +97,6 @@ Penyerang yang menguasai server EraPay (env, kode, DB sekaligus) menembus semua 
 - Isi `X-Forwarded-For` di rantai tunnel → proxy → EraPay (Fase 2).
 - Apakah `/v1/payments` dan `/v1/integrations/arus/*` sudah punya batas laju (pencarian awal tidak menemukannya di luar auth/onboarding/KYC).
 - Kode `lib/` ARUS Mobile belum dibaca; diasumsikan hanya memanggil backend ARUS.
+
+### Format error (RFC 9457)
+Semua error `writeError` berupa `application/problem+json` (`type` = `urn:erapay:error:<CODE>`, `title`, `status`, `detail`, `instance`, plus `code`, `request_id`, `retryable`). Objek `error` lama tetap dikirim untuk ARUS, Listener, dan dashboard; hapus setelah ketiganya membaca level atas. 429/503 membawa `Retry-After`, 201 pembayaran membawa `Location`.

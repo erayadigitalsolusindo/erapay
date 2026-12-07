@@ -46,10 +46,10 @@ export const nav: NavItem[] = [
 		permission: 'refund:read'
 	},
 	{
-		href: '/dashboard/tutorial',
+		href: '/developers',
 		icon: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M8 7h7M8 11h5"/>',
-		label: 'nav.tutorial',
-		desc: 'nav.tutorial.desc'
+		label: 'nav.developers',
+		desc: 'nav.developers.desc'
 	},
 	{
 		href: '/dashboard/merchant',
