@@ -744,7 +744,7 @@ export const ja: Record<Key, string> = {
 	'kw.brand': 'ブランド',
 	'kw.documents': '書類',
 	'kw.sendFail': '送信に失敗しました。',
-	'kw.title': '本人情報',
+	'kw.title': 'EraPay 書類の完備',
 	'kw.sub': '4つのセクションをすべて入力して、受取人の確認を完了してください。',
 	'kw.parts': '{n}/{total} セクション',
 	'kw.recheck': 'アカウントは認証済みですが、一部が変更されたため再審査が必要です。管理者の承認を待つ間も、取引は継続します（システムポリシー）。',

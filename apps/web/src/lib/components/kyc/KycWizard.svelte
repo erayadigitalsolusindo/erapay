@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Wizard "Data Diri" (4 bagian, gaya DOKU): Perusahaan, Perwakilan, Merek, Dokumen.
+	// Wizard "Kelengkapan Dokumen EraPay" (4 bagian, gaya DOKU): Perusahaan, Perwakilan, Merek, Dokumen.
 	// Dipakai halaman onboarding / Status Akun. Semua aturan ada di server (lib/server/kyc.ts).
 	import { getI18n } from '../../i18n/i18n.svelte';
 	import KycStatusBadge from './KycStatusBadge.svelte';
