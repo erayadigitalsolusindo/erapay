@@ -21,6 +21,7 @@ import (
 
 	"github.com/erayadigitalsolusindo/erapay/services/api/internal/audit"
 	"github.com/erayadigitalsolusindo/erapay/services/api/internal/auth"
+	"github.com/erayadigitalsolusindo/erapay/services/api/internal/outbound"
 	"github.com/erayadigitalsolusindo/erapay/services/api/internal/secretbox"
 	"github.com/erayadigitalsolusindo/erapay/services/api/internal/throttle"
 )
@@ -82,6 +83,9 @@ type Config struct {
 	// sign-up stays off rather than storing strong identifiers in cleartext.
 	Box *secretbox.Box
 	Log *slog.Logger
+	// Outbound pushes "merchant.fees_updated" to the merchant's registered webhook endpoints (ARUS's
+	// included) whenever assignPlans runs. nil = no push; integrators keep polling GET .../fees.
+	Outbound *outbound.Service
 }
 
 type Service struct {
@@ -644,6 +648,14 @@ func (s *Service) assignPlans(ctx context.Context, tx pgx.Tx, in ApproveInput) (
 		}
 		if gw == "doku" {
 			planID = id
+		}
+	}
+	// All gateways above just got the same fees (same in.* values), so one push covers every
+	// routing choice; direct gateways (QRISGate) are not merchant-specific and are not covered here.
+	if s.cfg.Outbound != nil {
+		fees := ARUSFees{MDRBPS: in.MDRBPS, MDRFixed: in.MDRFixed, MDRFlatUpTo: in.MDRFlatUpTo, MDRFlatFee: in.MDRFlatFee}
+		if err := outbound.EnqueueTx(ctx, tx, in.MerchantID, "merchant.fees_updated", planID, map[string]any{"fees": fees}); err != nil {
+			return "", err
 		}
 	}
 	return planID, nil

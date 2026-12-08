@@ -271,7 +271,7 @@ func run(log *slog.Logger) error {
 		log.Warn("ERAPAY_ENCRYPTION_KEY not set: self sign-up stays off because the identity data (NIK, NPWP) cannot be sealed at rest")
 	}
 
-	onb := onboarding.NewService(pool, notifier, onboarding.Config{RegisterPerIP: cfg.RegisterPerIPHour, MDRCap: cfg.MDRCap, MDRCapUpTo: cfg.MDRCapUpTo, Box: box, Log: log})
+	onb := onboarding.NewService(pool, notifier, onboarding.Config{RegisterPerIP: cfg.RegisterPerIPHour, MDRCap: cfg.MDRCap, MDRCapUpTo: cfg.MDRCapUpTo, Box: box, Log: log, Outbound: out})
 	var kycSvc *kyc.Service
 	if cfg.KYCStorageDir != "" && box != nil {
 		kycSvc = kyc.NewService(pool, kyc.Config{

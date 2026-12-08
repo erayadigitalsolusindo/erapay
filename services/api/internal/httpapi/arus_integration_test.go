@@ -282,8 +282,9 @@ func TestARUSFeesFollowApprovedPlan(t *testing.T) {
 	w := setup(t)
 	const provision, keyTok = "arus-provision-test-token-that-is-long-enough", "arus-key-test-token-that-is-long-enough-xx"
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	server := httptest.NewServer(NewRouter(Deps{Log: log, Onboarding: onboarding.NewService(w.db, w.acct, onboarding.Config{Log: log}),
-		QRISGate: qrisgate.NewService(w.db, platformsetting.NewService(w.db), nil), ARUSProvisionToken: provision, ARUSKeyToken: keyTok}))
+	out := outbound.NewService(w.db, testBox(t), log)
+	server := httptest.NewServer(NewRouter(Deps{Log: log, Onboarding: onboarding.NewService(w.db, w.acct, onboarding.Config{Log: log, Outbound: out}),
+		Outbound: out, QRISGate: qrisgate.NewService(w.db, platformsetting.NewService(w.db), nil), ARUSProvisionToken: provision, ARUSKeyToken: keyTok}))
 	t.Cleanup(server.Close)
 	tenant := uuid.New()
 	path := "/v1/integrations/arus/tenants/" + tenant.String() + "/fees"
@@ -311,5 +312,16 @@ func TestARUSFeesFollowApprovedPlan(t *testing.T) {
 	got := decode(t, r)
 	if r.StatusCode != http.StatusOK || fmt.Sprint(got["mdr_bps"], got["mdr_fixed"], got["mdr_flat_up_to"], got["mdr_flat_fee"]) != "70 100 100000 500" {
 		t.Fatalf("fees: %d %v", r.StatusCode, got)
+	}
+
+	// Approve juga mengantre event "merchant.fees_updated" (ARUS tidak perlu menunggu halaman dibuka untuk melihat tarif baru);
+	// assignPlans (dipakai Approve dan ChangePricing) adalah satu-satunya tempat event ini diantre.
+	var n int
+	var data string
+	if err := w.db.QueryRow(t.Context(), `SELECT count(*), max(data::text) FROM webhook_events WHERE type = 'merchant.fees_updated'`).Scan(&n, &data); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 || !strings.Contains(data, `"mdr_bps":70`) {
+		t.Fatalf("event fees_updated setelah approve: n=%d data=%s", n, data)
 	}
 }
